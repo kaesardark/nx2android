@@ -70,7 +70,7 @@ def wide(box):   # a check box whose long text wraps (Qt's own does not, and wou
 def sd_warning():   # right of the Port tab's "Game data on the SD card" box
     w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4)
     i = QLabel(); i.setPixmap(QApplication.style().standardIcon(QStyle.SP_MessageBoxWarning).pixmap(16, 16))
-    t = QLabel('<b>Slow</b> to install and uninstall'); t.setTextFormat(Qt.RichText)
+    t = QLabel('<b>Slow</b> to install and uninstall'); t.setTextFormat(Qt.RichText); t.setWordWrap(True); t.setMinimumWidth(120)
     w.setToolTip('Installing writes many GB to the SD card and uninstalling deletes them again; internal storage is much faster.')
     h.addWidget(i); h.addWidget(t); w.setVisible(False)
     return w
@@ -100,7 +100,7 @@ class PortTab(QWidget):
         self.install = QCheckBox('Install on the device when done')
         self.device = QComboBox(); self.device.setMinimumWidth(260)
         refresh = QPushButton('Refresh'); refresh.clicked.connect(self.refresh_devices)
-        dev = QWidget(); dh = QHBoxLayout(dev); dh.setContentsMargins(0, 0, 0, 0); dh.addWidget(self.install); dh.addWidget(self.device, 1); dh.addWidget(refresh)
+        dev = QWidget(); dh = QHBoxLayout(dev); dh.setContentsMargins(0, 0, 0, 0); dh.addWidget(self.device, 1); dh.addWidget(refresh)
         self.replace_signer = QCheckBox('Replace an app of the same package signed with another key (uninstalls it first: its saves are deleted)')
         self.romfs_at = QLineEdit(); self.romfs_at.setPlaceholderText('as the device has it (an earlier install\'s folder, else the app\'s files folder)')   # porter install --romfs-at
         romfs_tip = ('A folder on the device that already holds this game version\'s RomFS (a dump an emulator reads, e.g. /sdcard/<dump>/romfs),\n'
@@ -147,7 +147,7 @@ class PortTab(QWidget):
                              'Auto: 8 GB for a game version the profile was not tested with, none for a tested one.\n'
                              'Raise it (16, 24 …) if the game still runs out. It uses no memory and does not change the speed.')
         f.addRow('App name', self.app_name); f.addRow('Game language', self.language)
-        f.addRow('Output folder', path_row(self.out, self.pick_out)); f.addRow('Device', dev); f.addRow('', wide(self.replace_signer))
+        f.addRow('Output folder', path_row(self.out, self.pick_out)); f.addRow('Device', dev); f.addRow('', wide(self.install)); f.addRow('', wide(self.replace_signer))
         f.addRow('RomFS on the device', romfs); f.addRow('', wide(self.romfs_push)); sd_row = QWidget(); sr = QHBoxLayout(sd_row); sr.setContentsMargins(0, 0, 0, 0); sr.addWidget(wide(self.romfs_sd), 1); sr.addWidget(self.romfs_sd_warn)
         f.addRow('', sd_row)
         f.addRow('Package', self.package); f.addRow('versionCode offset', self.vercode); f.addRow('Extra address space', headroom)
