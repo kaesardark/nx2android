@@ -1,5 +1,5 @@
 """Devices and driver choice of the library (porter/devices.py, porter/drivers.py): no device, no network"""
-import hashlib, io, os, sys, tempfile, unittest, zipfile
+import hashlib, io, json, os, sys, tempfile, unittest, zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -26,12 +26,9 @@ class Devices(unittest.TestCase):
     def test_every_device_of_the_owner_is_there_once(self):
         ids = [d.id for d in devices.DEVICES]
         self.assertEqual(len(ids), len(set(ids)))
-        want = {'odin2portal': 'Adreno 740', 'rp6': 'Adreno 740', 'rpnova': 'Adreno 740', 'y700g3': 'Adreno 750', 'y700g5': 'Adreno 840', 'oneplus15': 'Adreno 840',
+        want = {'odin2portal': 'Adreno 740', 'rp6': 'Adreno 740', 'y700g3': 'Adreno 750', 'y700g5': 'Adreno 840', 'oneplus15': 'Adreno 840',
                 'oneplus15t': 'Adreno 840', 's26-snapdragon': 'Adreno 840', 's26-exynos': 'Xclipse 960', 'zfold8': 'Adreno 840'}
         self.assertEqual({d.id: d.gpu for d in devices.DEVICES}, want)
-
-    def test_only_the_720p_wide_screen_starts_handheld(self):
-        self.assertEqual({d.id: d.preset for d in devices.DEVICES if d.preset}, {'rpnova': {'docked': '0'}})
 
     def test_gpu_name_of_surfaceflinger_text(self):
         self.assertEqual(devices.gpu_name('Qualcomm, Adreno (TM) 740, OpenGL ES 3.2 V@0676'), 'Adreno 740')
@@ -56,65 +53,80 @@ class Devices(unittest.TestCase):
 
 
 class Choice(unittest.TestCase):
-    def test_tested_with_this_game_on_this_gpu_comes_first(self):
-        c = drivers.choose('Adreno 740', 'system', PAGE); self.assertEqual((c.build, c.why), ('kimchi-26.0.0-r8', 'game'))
-        c = drivers.choose('Adreno 840', 'turnip', PAGE); self.assertEqual((c.build, c.why), ('system', 'game'))
+    def test_the_owners_rule_for_each_gpu_comes_first(self):
+        want = {'Adreno 740': 'mrpurple', 'Adreno 750': 'mrpurple', 'Adreno 830': 'stevenmxz', 'Adreno 840': 'stevenmxz', 'Xclipse 960': 'system', 'Adreno 999': 'system'}
+        for prof in ('', 'system'): self.assertEqual({g: drivers.choose(g, prof, PAGE).build for g in want}, want)
 
-    def test_an_unrecorded_driver_or_a_row_outside_the_table_is_no_evidence(self):
-        c = drivers.choose('Adreno 750', '', PAGE); self.assertEqual(c.why, 'gpu')
+    def test_the_driver_a_game_was_tested_with_is_told_beside_it(self):
+        self.assertEqual({g: drivers.choose(g, '', PAGE).tested for g in ('Adreno 740', 'Adreno 750', 'Adreno 840', 'Adreno 830')},
+                         {'Adreno 740': 'Turnip (KIMCHI turnip v26.0.0_R8)', 'Adreno 750': '', 'Adreno 840': 'System', 'Adreno 830': ''})   # "not recorded", and a row outside the table
 
-    def test_then_the_profile(self):
-        c = drivers.choose('Adreno 840', 'turnip', ''); self.assertEqual((c.build, c.why), ('stable-turnip-v2', 'profile'))
-        c = drivers.choose('Adreno 740', 'system', ''); self.assertEqual((c.build, c.why), ('system', 'profile'))
+    def test_another_gpu_follows_the_profile(self):
+        self.assertEqual(drivers.choose('Adreno 730', 'turnip').build, 'mrpurple'); c = drivers.choose('Xclipse 960', 'turnip'); self.assertEqual(c.build, 'system'); self.assertIn('Turnip', c.note)
 
-    def test_then_the_gpu(self):
-        got = {g: drivers.choose(g, '', '').build for g in ('Adreno 740', 'Adreno 750', 'Adreno 830', 'Adreno 840', 'Xclipse 960', 'Adreno 999')}
-        self.assertEqual(got, {'Adreno 740': 'kimchi-26.0.0-r8', 'Adreno 750': 'stable-turnip-v2', 'Adreno 830': 'system', 'Adreno 840': 'system',
-                               'Xclipse 960': 'system', 'Adreno 999': 'system'})
+    def test_only_builds_for_the_gpu_are_offered(self):
+        got = {g: [b.id for b in drivers.fits(g)] for g in ('Adreno 740', 'Adreno 840', 'Xclipse 960')}
+        self.assertEqual(got, {'Adreno 740': ['mrpurple', 'kimchi-26.0.0-r8'], 'Adreno 840': ['mrpurple', 'stevenmxz', 'stevenmxz-patched'], 'Xclipse 960': []})
 
-    def test_turnip_never_goes_to_another_vendors_gpu(self):
-        c = drivers.choose('Xclipse 960', 'turnip', PAGE)
-        self.assertEqual(c.build, 'system'); self.assertIn('Turnip', c.note)
+    def test_the_version_is_in_the_title(self):
+        with tempfile.TemporaryDirectory() as t, patch.dict(os.environ, NX2A_HOME=t):
+            self.assertEqual([drivers.title(b) for b in ('mrpurple', 'stevenmxz', 'stevenmxz-patched', 'system')], ['Turnip MrPurple T31v2', 'Turnip Gen8 StevenMXZ V41', 'Turnip Gen8 StevenMXZ patched V41', ''])
 
-    def test_evidence_of_every_shipped_page_can_be_read(self):
-        for p in (Path(__file__).resolve().parent.parent / 'nxnative/dm/games').glob('*/README.md'):
-            for gpu in ('Adreno 740', 'Adreno 830', 'Adreno 840'):
-                self.assertIn(drivers.evidence(p.read_text(encoding='utf-8'), gpu), (None, 'system', *drivers.BUILDS))
+    def test_the_file_patterns_fit_the_pinned_files_and_no_others(self):
+        for b in drivers.BUILDS.values():
+            self.assertRegex(b.sha256, r'^[0-9a-f]{64}$')
+            if b.repo: self.assertRegex(b.file, f'^{b.asset}$'); self.assertTrue(b.url.startswith(f'https://github.com/{b.repo}/releases/download/'))
+        for n in ('Turnip_Gen8_V41_patched.zip', 'Turnip_v27.0.0-R4-patch.zip', 'Turnip_v27.0.0-R4.zip', 'v891.17.zip'): self.assertNotRegex(n, f"^{drivers.BUILDS['stevenmxz'].asset}$")
+
+
+def archive(lib=b'\x7fELFdriver'):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w') as z: z.writestr('meta.json', '{"libraryName": "vulkan.x.so"}'); z.writestr('vulkan.x.so', lib); z.writestr('other.so', b'no')
+    return b.getvalue()
 
 
 class Download(unittest.TestCase):
+    """A maker whose releases are self.releases and whose files are self.files; a URL that is in neither has no answer"""
+    BASE = 'https://github.com/m/r/releases/download/'
+
     def setUp(self):
-        t = tempfile.TemporaryDirectory(prefix='nx2a_drv_'); self.addCleanup(t.cleanup)
-        p = patch.dict(os.environ, NX2A_HOME=t.name); p.start(); self.addCleanup(p.stop)
+        t = tempfile.TemporaryDirectory(prefix='nx2a_drv_'); self.addCleanup(t.cleanup); self.files, self.releases, self.asked = {}, None, []
+        old = self.put('v1/x_1.zip', archive(b'one')); b = drivers.Build('x', 'X', self.BASE + 'v1/x_1.zip', old, 'm/r', r'x_\d+\.zip')
+        for p in (patch.dict(os.environ, NX2A_HOME=t.name), patch.dict(drivers.BUILDS, x=b), patch.object(drivers, '_get', self.get)): p.start(); self.addCleanup(p.stop)
 
-    def archive(self, names):
-        b = io.BytesIO()
-        with zipfile.ZipFile(b, 'w') as z:
-            for n, d in names.items(): z.writestr(n, d)
-        return b.getvalue()
+    def put(self, rel, data): self.files[self.BASE + rel] = data; return hashlib.sha256(data).hexdigest()
 
-    def build(self, data, sha=None):
-        return {'x': drivers.Build('x', 'X', 'https://example.invalid/x.zip', sha or hashlib.sha256(data).hexdigest())}
+    def get(self, url):
+        self.asked.append(url)
+        if url.startswith('https://api.github.com/repos/m/r/releases') and self.releases is not None: return json.dumps(self.releases).encode()
+        if url in self.files: return self.files[url]
+        raise OSError('no route')
 
-    def test_the_library_meta_json_names_is_unpacked_and_kept(self):
-        data = self.archive({'meta.json': '{"libraryName": "vulkan.x.so"}', 'vulkan.x.so': b'\x7fELFdriver', 'other.so': b'no'})
-        with patch.dict(drivers.BUILDS, self.build(data)), patch.object(drivers, '_get', return_value=data) as get:
-            p = drivers.ensure('x'); self.assertEqual((p.name, p.read_bytes()), ('vulkan.x.so', b'\x7fELFdriver'))
-            self.assertEqual(drivers.ensure('x'), p); self.assertEqual(get.call_count, 1)
+    def release(self, day, *assets, **kw):
+        return dict(published_at=f'2026-12-{day:02d}', assets=[dict(name=r.rsplit('/', 1)[-1], browser_download_url=r if r.startswith('http') else self.BASE + r, digest=d and f'sha256:{d}') for r, d in assets], **kw)
 
-    def test_another_checksum_is_refused_and_nothing_is_kept(self):
-        data = self.archive({'a.so': b'\x7fELF'})
-        with patch.dict(drivers.BUILDS, self.build(data, '0' * 64)), patch.object(drivers, '_get', return_value=data):
-            with self.assertRaisesRegex(BuildError, 'SHA-256'): drivers.ensure('x')
+    def test_the_newest_release_with_a_fitting_file_is_used_and_replaces_the_old(self):
+        self.assertEqual(drivers.ensure('x').read_bytes(), b'one'); s2, s3 = self.put('v2/x_2.zip', archive(b'two')), self.put('v3/x_3.zip', archive(b'three'))
+        self.releases = [self.release(1, ('v1/x_1.zip', '')), self.release(9, ('v9/qualcomm.zip', s3)), self.release(5, ('v2/x_2.zip', s2)), self.release(8, ('v3/x_3.zip', s3), prerelease=True)]
+        self.assertEqual(drivers.ensure('x').read_bytes(), b'two'); self.assertEqual(len(list(drivers.folder().rglob('*.so'))), 1); self.assertIn('x_2', (drivers.folder() / 'x.json').read_text())
+        self.releases = None; self.files.clear(); self.assertEqual(drivers.ensure('x').read_bytes(), b'two')   # offline: the last one used
+
+    def test_a_downloaded_build_is_not_downloaded_again(self):
+        p = drivers.ensure('x'); n = [u for u in self.asked if u.endswith('.zip')]; self.assertEqual((drivers.ensure('x'), [u for u in self.asked if u.endswith('.zip')]), (p, n)); self.assertEqual(p.name, 'vulkan.x.so')
+
+    def test_a_release_that_cannot_be_checked_is_not_used(self):
+        s = self.put('v2/x_2.zip', archive(b'two')); self.files['https://evil.invalid/x_2.zip'] = archive(b'two')
+        for a in (('v2/x_2.zip', None), ('v2/x_2.zip', '0' * 64), ('https://evil.invalid/x_2.zip', s)):
+            self.releases = [self.release(5, a)]; self.assertEqual(drivers.ensure('x').read_bytes(), b'one', a)
+
+    def test_the_pinned_file_with_another_checksum_is_refused(self):
+        self.files[self.BASE + 'v1/x_1.zip'] = archive(b'other')
+        with self.assertRaisesRegex(BuildError, 'SHA-256'): drivers.ensure('x')
         self.assertFalse(list(drivers.folder().rglob('*.so')))
 
     def test_no_network_says_what_to_do(self):
-        with patch.dict(drivers.BUILDS, self.build(b'')), patch.object(drivers, '_get', side_effect=OSError('no route')):
-            with self.assertRaisesRegex(BuildError, 'no route'): drivers.ensure('x')
-
-    def test_the_shipped_builds_are_pinned(self):
-        for b in drivers.BUILDS.values():
-            self.assertRegex(b.sha256, r'^[0-9a-f]{64}$'); self.assertTrue(b.url.startswith('https://github.com/'))
+        self.files.clear()
+        with self.assertRaisesRegex(BuildError, 'no route'): drivers.ensure('x')
 
 
 if __name__ == '__main__': unittest.main()

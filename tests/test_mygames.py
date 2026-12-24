@@ -17,6 +17,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory(prefix='nx2a_my_'); self.addCleanup(t.cleanup); self.top = Path(t.name).resolve(); self.root = self.top / 'games'
         p = patch.dict(os.environ, NX2A_HOME=str(self.top / 'home')); p.start(); self.addCleanup(p.stop)
+        p = patch.object(autoport.drivers, 'ensure', return_value=Path('/x/libt.so')); self.ensure = p.start(); self.addCleanup(p.stop)
         self.put(f'Wolf/Wolf [{A}][v0].nsp')
 
     def put(self, rel, text='x'):
@@ -56,7 +57,7 @@ class Build(Base):
     def test_an_unlisted_game_is_tried_and_its_name_kept(self):
         seen = []
         with self.port(seen=seen): r = self.build(mods=['m'], language='ru')
-        o = seen[0][0]; self.assertTrue(o.experimental); self.assertEqual((o.mods, o.language, str(o.vulkan_driver)), (['m'], 'ru', 'system'))
+        o = seen[0][0]; self.assertTrue(o.experimental); self.assertEqual((o.mods, o.language, str(o.vulkan_driver)), (['m'], 'ru', str(Path('/x/libt.so'))))
         self.assertEqual(r['name'], 'The Wolf'); st = mygames.state(A); self.assertEqual((st['name'], st['error'], st['target']), ('The Wolf', '', 'oneplus15'))
 
     def test_a_failure_is_kept_with_its_reason_and_a_later_success_clears_it(self):
@@ -107,9 +108,9 @@ class Build(Base):
         with self.assertRaisesRegex(BuildError, 'Mali'): autoport.build(self.game(), devices.detect('Pixel', 'ARM, Mali-G720, x'))
 
     def test_the_drivers_download_only_when_chosen(self):
-        with patch.object(autoport.drivers, 'ensure', return_value=Path('/x/libt.so')) as e, self.port(seen=(seen := [])):
-            autoport.build(self.game(), devices.by_id('rp6')); self.assertEqual(seen[-1][0].vulkan_driver, Path('/x/libt.so')); self.assertEqual(e.call_count, 1)
-            autoport.build(self.game(), devices.by_id('rp6'), driver='system'); self.assertEqual((str(seen[-1][0].vulkan_driver), e.call_count), ('system', 1))
+        with self.port(seen=(seen := [])):
+            autoport.build(self.game(), devices.by_id('rp6')); self.assertEqual(seen[-1][0].vulkan_driver, Path('/x/libt.so')); self.ensure.assert_called_once_with('mrpurple')
+            autoport.build(self.game(), devices.by_id('rp6'), driver='system'); self.assertEqual((str(seen[-1][0].vulkan_driver), self.ensure.call_count), ('system', 1))
 
 
 class Plan(Base):
@@ -118,13 +119,13 @@ class Plan(Base):
         with self.assertRaisesRegex(BuildError, 'nope'): autoport.target('nope')
 
     def test_the_preset_fills_only_what_the_profile_leaves_open(self):
-        nova = devices.by_id('rpnova'); prof = lambda **s: SimpleNamespace(settings=s, env=[]); g = lambda **k: SimpleNamespace(get=lambda n, d='': k.get(n, d))
-        self.assertEqual(autoport.settings(nova, None, None), {'docked': '0'}); self.assertEqual(autoport.settings(nova, g(), prof(docked='1')), {})
-        self.assertEqual(autoport.settings(nova, g(op_mode='1'), prof()), {}); self.assertEqual(autoport.settings(devices.by_id('rp6'), g(), prof()), {})
+        dev = devices.Device('n', 'N', 'Adreno 740', preset={'docked': '0'}); prof = lambda **s: SimpleNamespace(settings=s, env=[]); g = lambda **k: SimpleNamespace(get=lambda n, d='': k.get(n, d))
+        self.assertEqual(autoport.settings(dev, None, None), {'docked': '0'}); self.assertEqual(autoport.settings(dev, g(), prof(docked='1')), {})
+        self.assertEqual(autoport.settings(dev, g(op_mode='1'), prof()), {}); self.assertEqual(autoport.settings(devices.by_id('rp6'), g(), prof()), {})
 
     def test_a_shipped_game_uses_its_page(self):
         p = autoport.plan(SimpleNamespace(tid='01007300020FA000', home=None), devices.by_id('rp6'))
-        self.assertEqual((p['driver']['build'], p['driver']['why'], p['listed']), ('kimchi-26.0.0-r8', 'game', True))
+        self.assertEqual((p['driver']['build'], p['driver']['why'], p['listed']), ('mrpurple', 'maker', True)); self.assertIn('v26.0.0', p['driver']['tested'].lower())
 
 
 class Report(Base):

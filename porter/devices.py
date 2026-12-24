@@ -18,12 +18,10 @@ class Device:
     def as_dict(self): return dict(id=self.id, name=self.name, gpu=self.gpu, preset=self.preset, supported=self.supported)
 
 
-# A game starts docked (1080p) unless its profile says otherwise (hle_oe.c op_mode). The Nova's screen is 1280x960: handheld mode's 1280x720 fills its width pixel for pixel
-HANDHELD = {'docked': '0'}
+# No preset yet: one goes in when a device turns out to want it in play
 DEVICES = [
     Device('odin2portal', 'AYN Odin 2 Portal', 'Adreno 740', r'(AYN )?Odin ?2 ?Portal'),
     Device('rp6', 'Retroid Pocket 6', 'Adreno 740', r'(Retroid )?Pocket ?6'),
-    Device('rpnova', 'Retroid Pocket Nova', 'Adreno 740', r'(Retroid )?Pocket ?Nova', HANDHELD),
     Device('y700g3', 'Lenovo Legion Y700 gen 3', 'Adreno 750', r'TB321FU'),
     Device('y700g5', 'Lenovo Legion Y700 gen 5', 'Adreno 840', r'TB323FU'),
     Device('oneplus15', 'OnePlus 15', 'Adreno 840', r'OnePlus ?15'),

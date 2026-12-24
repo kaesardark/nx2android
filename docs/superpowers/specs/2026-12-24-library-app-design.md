@@ -7,7 +7,7 @@ Approved by the owner in chat on 2026-12-24 ("всё так, начинай").
 One Windows app that turns the owner's own Switch games into Android apps with few choices: point it once at the game folders, `prod.keys` and the firmware, choose the
 device, click Build. The app picks the driver and the settings. Games that are not in nx2android's list can be tried, and a try that works is kept.
 
-First games: The Wolf Among Us Remastered, Dispatch. Devices: AYN Odin 2 Portal, Retroid Pocket 6, Retroid Pocket Nova, Lenovo Y700 gen 3 and gen 5, OnePlus 15 and 15T,
+First games: The Wolf Among Us Remastered, Dispatch. Devices: AYN Odin 2 Portal, Retroid Pocket 6, Lenovo Y700 gen 3 and gen 5, OnePlus 15 and 15T,
 Samsung Galaxy S26 (Exynos or Snapdragon, by region), Samsung Galaxy Z Fold8.
 
 ## Approaches
@@ -22,8 +22,10 @@ Samsung Galaxy S26 (Exynos or Snapdragon, by region), Samsung Galaxy Z Fold8.
   `ready` (the profile is playable), `partial` (wip or boots), `mine` (the owner marked it as working), `try` (no profile, an iOS one or an experimental one),
   `failed` (the last try failed, with its reason) and `blocked` (the last try met a limit no retry gets past: 32-bit, a Vulkan game).
 - **Device.** Chosen from the catalogue or detected over adb. The connected GPU wins over the catalogue: a Galaxy S26 has either of two.
-- **Driver.** In this order, with the reason shown: tested with this game on this GPU (the game page's Tested devices table); the profile's `vulkan_driver`; the default of
-  the GPU; the device's own. Turnip never goes to a GPU that is not an Adreno. Downloads are pinned by URL and SHA-256.
+- **Driver.** The owner's rule (2026-12-24): the newest MrPurple Turnip for Snapdragon 8 Gen 2 and Gen 3 (Adreno 740, 750), the newest StevenMXZ Turnip for the 8 Elite chips
+  (Adreno 830, 840). Another Adreno follows the game's profile; a GPU that is not an Adreno keeps its own driver. The newest release is looked up at each build, and its file must match
+  the SHA-256 GitHub gives; without an answer the last one used serves, else the one pinned in the app. A driver the game's page names for the same GPU is shown beside it, and any other
+  can be chosen.
 - **Settings.** The profile's own values win. A device preset only fills what the profile leaves open, and is shown as a starting guess.
 - **Mods.** Found in the game's folder and offered as unticked boxes. One that replaces the game's executable cannot be ticked and says why. RAR and 7z archives are named, not read.
 - **Build.** Runs in `<game root>/_nx2android/<title ID>/` on hard links, so the game folders stay clean and hold no copies.

@@ -28,9 +28,9 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.run_('config', 'games', str(self.root))[0], 0); self.assertEqual(self.run_('config', 'target', 'rp6')[0], 0)
         code, o = self.json('library'); self.assertEqual(code, 0)
         self.assertEqual({g['title_id']: g['status'] for g in o['games']}, {NEW: 'try', LISTED: 'ready'}); self.assertTrue(o['roots'][0]['found'])
-        code, o = self.json('plan', NEW); self.assertEqual((o['device']['id'], o['driver']['why'], o['listed']), ('rp6', 'gpu', False))
+        code, o = self.json('plan', NEW); self.assertEqual((o['device']['id'], o['driver']['why'], o['listed']), ('rp6', 'maker', False))
         self.assertEqual([(m['name'], m['translation']) for m in o['mods']], [('Русификатор', True)])
-        code, o = self.json('plan', LISTED, '--for', 'Adreno 740'); self.assertEqual(o['driver']['why'], 'game')
+        code, o = self.json('plan', LISTED, '--for', 'Adreno 740'); self.assertTrue(o['driver']['tested'])
         code, o = self.json('verdict', NEW, 'works'); self.assertEqual(o['status'], 'mine')
         code, o = self.json('report', NEW, '--out', str(self.top / 'r')); self.assertTrue(Path(o['file']).is_file())
         code, o = self.json('plan', '0100CCCCCCCC0000'); self.assertEqual(code, 1); self.assertIn('0100CCCCCCCC0000', o['error'])
@@ -40,12 +40,12 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 1); self.assertIn('no such device', out); [json.loads(ln) for ln in out.splitlines()]
 
     def test_a_build_without_keys_is_recorded(self):
-        code, out, _ = self.run_('build', NEW, '--games', str(self.root), '--for', 'oneplus15', '--progress', 'json')
+        code, out, _ = self.run_('build', NEW, '--games', str(self.root), '--for', 'oneplus15', '--driver', 'system', '--progress', 'json')
         self.assertEqual(code, 1); self.assertIn('prod.keys', out)
         _, o = self.json('library', '--games', str(self.root)); g = next(g for g in o['games'] if g['title_id'] == NEW)
         self.assertEqual(g['status'], 'failed'); self.assertIn('prod.keys', g['reason'])
 
-    def test_targets(self): code, o = self.json('targets'); self.assertEqual((code, len(o)), (0, 10))
+    def test_targets(self): code, o = self.json('targets'); self.assertEqual((code, len(o)), (0, 9))
 
     def test_port_settings(self):
         a = cli._parser().parse_args(['port', 'x', '--setting', 'docked=0', '--setting', 'display=1'])

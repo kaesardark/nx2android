@@ -121,7 +121,7 @@ def _parser():
     rp.add_argument('--out', default='.', help='the folder to put it in (default: here)')
     bd.add_argument('--driver', default='', help="a driver instead of the plan's: system, or a build's id"); bd.add_argument('--mod', dest='mods', action='append', default=[], metavar='PATH', help='a mod to build in, once per mod (porter plan lists them)')
     bd.add_argument('-l', '--language', default='', help='game language (default: the configured one, else English)'); bd.add_argument('--mode', default='', choices=('', 'docked', 'handheld'), help="the operation mode at the first launch instead of the plan's")
-    bd.add_argument('--install', action='store_true', help='install on the connected device afterwards'); bd.add_argument('--replace-signer', action='store_true', help='uninstall an app of the same package signed with another key first (deletes its saves)')
+    bd.add_argument('--install', action='store_true', help='install on the connected device afterwards'); bd.add_argument('--launch', action='store_true', help='with --install: start the game there'); bd.add_argument('--replace-signer', action='store_true', help='uninstall an app of the same package signed with another key first (deletes its saves)')
     bd.add_argument('--jobs', type=int, default=os.cpu_count() or 8); bd.add_argument('--progress', default='auto', choices=('auto', 'bar', 'lines', 'json', 'off'))
     return ap
 
@@ -362,7 +362,7 @@ def cmd_targets(a):
 def cmd_plan(a):
     from porter import autoport, config, library
     def show(o):
-        print(f'{o["title_id"]} for {o["device"]["name"]} ({o["device"]["gpu"]})\n  driver: {o["driver"]["name"] or "the device\'s own"} ({o["driver"]["why"]})' + (f'\n  {o["driver"]["note"]}' if o['driver']['note'] else ''))
+        print(f'{o["title_id"]} for {o["device"]["name"]} ({o["device"]["gpu"]})\n  driver: {o["driver"]["name"] or "the device\'s own"} ({o["driver"]["why"]})' + (f'\n  tested here with: {o["driver"]["tested"]}' if o['driver']['tested'] else '') + (f'\n  {o["driver"]["note"]}' if o['driver']['note'] else ''))
         for k, v in o['settings'].items(): print(f'  setting {k}={v}')
         for m in o['mods']: print(f'  mod {m["spec"]}' + (f'\n    {m["problem"]}' if m['problem'] else ''))
     return _quiet(a, lambda: autoport.plan(library.by_id(_library(a)[0], a.title_id, _library(a)[1]), autoport.target(a.target or config.load().get('target', ''), a.device)), show)
@@ -373,7 +373,7 @@ def cmd_build(a):
     def go():
         roots, keys = _library(a)
         pipeline.emit_result(autoport.build(library.by_id(roots, a.title_id, keys), autoport.target(a.target or config.load().get('target', ''), a.device), driver=a.driver, mods=a.mods,
-                                            language=a.language, mode=a.mode, install=a.install, serial=a.device, replace_signer=a.replace_signer, jobs=a.jobs, keys=a.keys))
+                                            language=a.language, mode=a.mode, install=a.install, serial=a.device, replace_signer=a.replace_signer, jobs=a.jobs, keys=a.keys, launch=a.launch))
     return _with_progress(a.progress, go)
 
 

@@ -50,7 +50,8 @@ def driver_for(device, g, ap):
 def plan(game, device):
     """What a build of this game for this device would use, before it runs"""
     g, ap = profiles.by_title(int(game.tid, 16))
-    return dict(title_id=game.tid, listed=bool(ap), device=device.as_dict(), driver=driver_for(device, g, ap).as_dict(), settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid))
+    return dict(title_id=game.tid, listed=bool(ap), device=device.as_dict(), driver=driver_for(device, g, ap).as_dict(), drivers=[dict(id=drivers.SYSTEM, name='')] + [dict(id=b.id, name=drivers.title(b.id)) for b in drivers.fits(device.gpu)],
+                settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid))
 
 
 def row(game):
@@ -62,7 +63,7 @@ def row(game):
                 dlc=[p.name for p in game.dlc], bytes=game.bytes, home=str(game.home or ''), notes=game.notes, state=st)
 
 
-def build(game, device, *, driver='', mods=(), language='', mode='', install=False, serial='', debug=False, replace_signer=False, jobs=None, keys=None):
+def build(game, device, *, driver='', mods=(), language='', mode='', install=False, serial='', debug=False, replace_signer=False, jobs=None, keys=None, launch=False):
     """The port of a library game → the pipeline's result. driver: a drivers.BUILDS id or 'system' instead of the plan's; mode: docked | handheld instead of the preset"""
     if not device.supported: raise BuildError(f'{device.name}: the games need a GPU that reads BC-compressed textures (Adreno, Xclipse), and {device.gpu or "its GPU"} is not known to')
     if install:   # another device, or none, fails now and not after the shaders
@@ -80,11 +81,14 @@ def build(game, device, *, driver='', mods=(), language='', mode='', install=Fal
         folder = library.stage(game)
         if not g: mygames.seed_profile(game, folder / f'{game.tid}_build')
         lib = drivers.SYSTEM if choice.build == drivers.SYSTEM else drivers.ensure(choice.build)
-        say(f'{game.name} for {device.name} ({device.gpu}): driver {drivers.BUILDS[choice.build].name if choice.build in drivers.BUILDS else "of the device"}' + (f'. {choice.note}' if choice.note else ''))
+        say(f'{game.name} for {device.name} ({device.gpu}): driver {drivers.title(choice.build) or "of the device"}' + (f'. {choice.note}' if choice.note else ''))
         o = pipeline.Options(folder=folder, vulkan_driver=lib, mods=list(mods), language=language or config.load().get('language', ''), experimental=not ap, install=install, device=serial,
                              debug=debug, keys=Path(keys) if keys else None, replace_signer=replace_signer, settings=[f'{k}={v}' for k, v in sets.items()], **({'jobs': jobs} if jobs else {}))
         r = pipeline.Port(o).run()
     except Exception as e:
         mygames.record(game.tid, error=str(e) if isinstance(e, (BuildError, AdbError)) else f'{type(e).__name__}: {e}'); raise
     mygames.record(game.tid, error='', verdict='', name=r['name'], package=r['package'], version=r['version'], apk=str(r['apk']), data=str(r['data']))
+    if install and launch:
+        try: _adb(serial).start_app(r['package']); say(f'started {r["name"]} on the device')
+        except AdbError as e: say(f'[RED] {r["name"]} is installed but could not be started ({e}): open it on the device')
     return r

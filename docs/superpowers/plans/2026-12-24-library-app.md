@@ -29,12 +29,12 @@
 
 Each is test-first and ends in a commit.
 
-- [ ] **1. Devices and drivers.** `porter/devices.py`: `Device(id, name, gpu, models, preset)`, `DEVICES`, `by_id(id)`, `detect(model, gles)`, `gpu_name(gles) -> 'Adreno 740'`.
-  `porter/drivers.py`: `Build(id, name, url, sha256, lib)`, `BUILDS`, `evidence(page_text, gpu)`, `choose(gpu, profile_driver, page_text) -> Choice(build, why, note)`, `ensure(build_id) -> Path`.
+- [x] **1. Devices and drivers.** `porter/devices.py`: `Device(id, name, gpu, models, preset)`, `DEVICES`, `by_id(id)`, `detect(model, gles)`, `gpu_name(gles) -> 'Adreno 740'`.
+  `porter/drivers.py`: `Build(id, name, url, sha256, lib)`, `BUILDS`, `evidence(page_text, gpu)`, `newest(build)`, `choose(gpu, profile_driver, page_text) -> Choice(build, why, tested, note)`, `ensure(build_id) -> Path`.
   Tests: `tests/test_library_drivers.py`.
-- [ ] **2. Scan, staging, mods.** `porter/library.py`: `scan(roots, keys) -> [Game]`, `stage(game) -> Path`, `find_mods(home, title_id) -> [dict]`. `porter/mods.py` `load` takes a folder that is
+- [x] **2. Scan, staging, mods.** `porter/library.py`: `scan(roots, keys) -> [Game]`, `stage(game) -> Path`, `find_mods(home, title_id) -> [dict]`. `porter/mods.py` `load` takes a folder that is
   itself `romfs` or `exefs`. Tests: `tests/test_library.py`.
-- [ ] **3. The player's games.** `porter/mygames.py`: `state(tid)`, `record(tid, **kw)`, `keep_profile`, `seed_profile`, `verdict`, `report`. Tests: `tests/test_mygames.py`.
-- [ ] **4. CLI.** `library`, `targets`, `plan`, `build`, `verdict`, `report`; `porter port --setting NAME=VALUE`; settings `games` and `target`. Tests: `tests/test_library_cli.py`.
-- [ ] **5. GUI.** `gui/library.py`, `gui/i18n.py`, the tab in `gui/app.py`. Tests: `tests/test_gui_library.py`, and screenshots looked at.
+- [x] **3. The player's games.** `porter/mygames.py`: `state(tid)`, `record(tid, **kw)`, `keep_profile`, `seed_profile`, `verdict`, `report`. Tests: `tests/test_mygames.py`.
+- [x] **4. CLI.** `library`, `targets`, `plan`, `build`, `verdict`, `report`; `porter port --setting NAME=VALUE`; settings `games` and `target`. Tests: `tests/test_library_cli.py`.
+- [x] **5. GUI.** `gui/library.py`, `gui/i18n.py`, the tab in `gui/app.py`. Tests: `tests/test_gui_library.py`, and screenshots looked at.
 - [ ] **6. Docs, the whole suite, push, draft pull request in the fork.**
