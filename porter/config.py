@@ -14,6 +14,8 @@ KEYS = {
     'device': 'adb serial of the device to install on (empty = the only one connected)',
     'language': 'game language code (empty = English)',
     'turnip': "Mesa's Turnip Vulkan driver (libvulkan_freedreno.so) for profiles with vulkan_driver turnip (empty = tools/turnip)",
+    'games': 'folders with your games, for the library (porter library); several are separated by |',
+    'target': 'the device library builds are for (porter targets): its id, "connected", or a GPU such as "Adreno 730"',
 }
 
 
@@ -35,3 +37,6 @@ def save(c):
 def set_value(key, value):
     if key not in KEYS: raise KeyError(f'unknown setting {key!r}: one of {", ".join(KEYS)}')
     c = load(); c[key] = value; save(c)
+
+
+def game_roots(c=None): return [r.strip() for r in (c or load()).get('games', '').split('|') if r.strip()]

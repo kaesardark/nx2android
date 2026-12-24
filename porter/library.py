@@ -72,11 +72,15 @@ def scan_all(roots, keys=None):
                 elif kind == 'dlc': g.dlc.append(p)
                 elif g.base: g.notes.append(f'more than one base game: {p.name} is left out')
                 else: g.base, g.root = p, root
+    under = {}   # {folder: the games with a file somewhere in it}
+    for q, a in owner.items():
+        if a is not None:
+            for d in q.parents: under.setdefault(d, set()).add(a)
     for app, g in games.items():
         first = g.base or g.files[0]
         d = Path(os.path.commonpath([p.parent for p in g.files]))
         while PART.fullmatch(d.name) and g.root in d.parent.parents: d = d.parent   # <game>/NSP/x.nsp: the mods lie beside NSP
-        if (d == g.root or g.root in d.parents) and all(a == app for q, a in owner.items() if a is not None and d in q.parents): g.home = d
+        if (d == g.root or g.root in d.parents) and under[d] == {app}: g.home = d
         g.name = g.home.name if g.home and g.home != g.root else _file_name(first)
         if not g.base: g.problem = 'no base game file, only updates or DLC'
         g.notes += [f'{p.name}: no [v<number>] in its name, so the update may be left out' for p in g.updates if p != g.base and nsp.version_of(p) is None]
@@ -159,3 +163,10 @@ def _zip_rows(members, tid):   # {folder in the ZIP ('' for a ZIP that is one mo
         bad = n if kind == 'code' and not parts[-1].casefold().startswith('readme') else None
         roots['/'.join(root)] = roots.get('/'.join(root)) or bad
     return {'': next(iter(roots.values()))} if len(roots) == 1 else roots
+
+
+def by_id(roots, tid, keys=None):
+    """The Game with this title ID in the folders (BuildError when it is not there)"""
+    g = next((g for g in scan(roots, keys) if g.tid == tid.upper()), None)
+    if not g: raise BuildError(f'{tid} is not in the game folders ({", ".join(map(str, roots)) or "none set: porter config games <folder>"})')
+    return g

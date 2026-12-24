@@ -70,6 +70,8 @@ def _parser():
                     help='GB (0-48) of extra guest address space (the alias region) for a game with virtual address memory, for a game whose log shows '
                          '"AllocateAddressRegion refused (0x1803)" before it crashes; it uses no memory (default: 8 for a game version the profile was not '
                          'brought up on, none for one it was)')
+    po.add_argument('--setting', dest='settings', action='append', default=[], metavar='NAME=VALUE',
+                    help="a pause-menu setting's value at the first launch, once per setting, over the profile's: docked=0, display=1 (settings.txt; the app keeps the player's own changes)")
     _romfs_at(po, 'with --install: ')
     po.add_argument('--jobs', type=int, default=os.cpu_count() or 8)
     po.add_argument('--progress', default='auto', choices=('auto', 'bar', 'lines', 'json', 'off'), help='json: one JSON event per line, for the GUI')
@@ -104,6 +106,23 @@ def _parser():
     hs.add_argument('--package', default='', help='the app (default: the only ported game installed)')
     hs.add_argument('--device', default='', help='adb serial (default: the configured device, else the only one)')
     hs.add_argument('--jobs', type=int, default=os.cpu_count() or 8); hs.add_argument('--json', action='store_true')
+    lb = sub.add_parser('library', help='the games in your game folders (porter config games), with their updates and DLC, and whether each can be built')
+    tg = sub.add_parser('targets', help='the devices the library builds for'); tg.add_argument('--connected', action='store_true', help='the connected device instead')
+    pl = sub.add_parser('plan', help="what a library build of a game would use: the driver and why, the device's settings, the mods in the game's folder")
+    bd = sub.add_parser('build', help="build a game of the library for a device: porter port with the plan's driver and settings, updates and DLC from any subfolder; a game without a profile is tried")
+    vd = sub.add_parser('verdict', help='say how the last build of a game runs; a game without a profile keeps the one it was built with'); rp = sub.add_parser('report', help="a .zip of a game's build logs and profile, without keys or game files")
+    for x in (pl, bd, vd, rp): x.add_argument('title_id', help="the game's title ID (porter library)")
+    for x in (lb, pl, bd, vd, rp):
+        x.add_argument('--games', action='append', default=[], metavar='FOLDER', help='look here instead of the configured game folders, once per folder'); x.add_argument('-k', '--keys', help='prod.keys (default: the configured one)')
+    for x in (tg, pl, bd, rp): x.add_argument('--device', default='', help='adb serial (default: the configured device, else the only one)')
+    for x in (lb, tg, pl, vd, rp): x.add_argument('--json', action='store_true')
+    for x in (pl, bd): x.add_argument('--for', dest='target', default='', metavar='DEVICE', help='an id of porter targets, connected, or a GPU such as "Adreno 730" (default: porter config target)')
+    vd.add_argument('verdict', choices=('works', 'issues', 'fails'))
+    rp.add_argument('--out', default='.', help='the folder to put it in (default: here)')
+    bd.add_argument('--driver', default='', help="a driver instead of the plan's: system, or a build's id"); bd.add_argument('--mod', dest='mods', action='append', default=[], metavar='PATH', help='a mod to build in, once per mod (porter plan lists them)')
+    bd.add_argument('-l', '--language', default='', help='game language (default: the configured one, else English)'); bd.add_argument('--mode', default='', choices=('', 'docked', 'handheld'), help="the operation mode at the first launch instead of the plan's")
+    bd.add_argument('--install', action='store_true', help='install on the connected device afterwards'); bd.add_argument('--replace-signer', action='store_true', help='uninstall an app of the same package signed with another key first (deletes its saves)')
+    bd.add_argument('--jobs', type=int, default=os.cpu_count() or 8); bd.add_argument('--progress', default='auto', choices=('auto', 'bar', 'lines', 'json', 'off'))
     return ap
 
 
@@ -297,7 +316,83 @@ def cmd_driver(a):   # porter driver and porter host: the installed APK rebuilt 
     return 0
 
 
+def _library(a):   # (the game folders, prod.keys) of a library command
+    from porter import config
+    c = config.load(); return a.games or config.game_roots(c), a.keys or c.get('keys') or None
+
+
+def _quiet(a, fn, show):   # a library command's work with its log on stderr when --json is given, then its result; an error as {"error": …}
+    import contextlib
+    from porter.adb import AdbError
+    from porter.upstream import BuildError
+    try:
+        with contextlib.redirect_stdout(sys.stderr if a.json else sys.stdout): out = fn()
+    except (BuildError, AdbError, OSError) as e:
+        if a.json: _print_json({'error': str(e)})
+        else: print(e, file=sys.stderr)
+        return 1
+    if a.json: _print_json(out)
+    else: show(out)
+    return 0
+
+
+def cmd_library(a):
+    from porter import autoport, library
+    roots, keys = _library(a)
+    def go():
+        games, unknown = library.scan_all(roots, keys)
+        return dict(roots=[dict(path=str(r), found=Path(r).expanduser().is_dir()) for r in roots], games=[autoport.row(g) for g in games], unknown=[str(p) for p in unknown])
+    def show(o):
+        for r in o['games']:
+            print(f'{r["title_id"]}  {r["status"]:8} {r["name"]}  ({len(r["updates"])} updates, {len(r["dlc"])} DLC)' + (f'\n{"":18}{r["reason"]}' if r['reason'] else ''))
+            for n in r['notes']: print(f'{"":18}{n}')
+        for r in o['roots']:
+            if not r['found']: print(f'not a folder: {r["path"]}')
+        for p in o['unknown']: print(f'no title ID to read: {p}')
+        if not roots: print('no game folders: porter config games <folder>')
+    return _quiet(a, go, show)
+
+
+def cmd_targets(a):
+    from porter import autoport, devices
+    return _quiet(a, lambda: [d.as_dict() for d in ([autoport.connected(a.device)] if a.connected else devices.DEVICES)],
+                  lambda o: [print(f'{d["id"] or "-":15} {d["name"]:34} {d["gpu"]}') for d in o])
+
+
+def cmd_plan(a):
+    from porter import autoport, config, library
+    def show(o):
+        print(f'{o["title_id"]} for {o["device"]["name"]} ({o["device"]["gpu"]})\n  driver: {o["driver"]["name"] or "the device\'s own"} ({o["driver"]["why"]})' + (f'\n  {o["driver"]["note"]}' if o['driver']['note'] else ''))
+        for k, v in o['settings'].items(): print(f'  setting {k}={v}')
+        for m in o['mods']: print(f'  mod {m["spec"]}' + (f'\n    {m["problem"]}' if m['problem'] else ''))
+    return _quiet(a, lambda: autoport.plan(library.by_id(_library(a)[0], a.title_id, _library(a)[1]), autoport.target(a.target or config.load().get('target', ''), a.device)), show)
+
+
+def cmd_build(a):
+    from porter import autoport, config, library, pipeline
+    def go():
+        roots, keys = _library(a)
+        pipeline.emit_result(autoport.build(library.by_id(roots, a.title_id, keys), autoport.target(a.target or config.load().get('target', ''), a.device), driver=a.driver, mods=a.mods,
+                                            language=a.language, mode=a.mode, install=a.install, serial=a.device, replace_signer=a.replace_signer, jobs=a.jobs, keys=a.keys))
+    return _with_progress(a.progress, go)
+
+
+def cmd_verdict(a):
+    from porter import autoport, library, mygames
+    def go(): g = library.by_id(_library(a)[0], a.title_id, _library(a)[1]); mygames.verdict(g, a.verdict); return autoport.row(g)
+    return _quiet(a, go, lambda r: print(f'{r["name"]}: {r["status"]}'))
+
+
+def cmd_report(a):
+    from porter import autoport, library, mygames
+    def go():
+        roots, keys = _library(a); g = library.by_id(roots, a.title_id, keys)
+        return {'file': str(mygames.report(g, a.out, keys=keys, device_log=autoport.device_log(mygames.state(g.tid).get('package', ''), a.device)))}
+    return _quiet(a, go, lambda r: print(r['file']))
+
+
 def main(argv):
     if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')   # game names and progress bars on a Windows console
     a = _parser().parse_args(argv)
-    return {'doctor': cmd_doctor, 'profiles': cmd_profiles, 'inspect': cmd_inspect, 'port': cmd_port, 'install': cmd_install, 'devices': cmd_devices, 'tools': cmd_tools, 'config': cmd_config, 'saves': cmd_saves, 'driver': cmd_driver, 'host': cmd_driver}[a.cmd](a)
+    return {'doctor': cmd_doctor, 'profiles': cmd_profiles, 'inspect': cmd_inspect, 'port': cmd_port, 'install': cmd_install, 'devices': cmd_devices, 'tools': cmd_tools, 'config': cmd_config, 'saves': cmd_saves, 'driver': cmd_driver, 'host': cmd_driver,
+            'library': cmd_library, 'targets': cmd_targets, 'plan': cmd_plan, 'build': cmd_build, 'verdict': cmd_verdict, 'report': cmd_report}[a.cmd](a)

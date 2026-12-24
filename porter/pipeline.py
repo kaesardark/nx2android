@@ -74,6 +74,7 @@ class Options:
     firmware: Path = None              # the player's system content files (.nca), for the profile's sysdata titles (extract_sysdata; DM_SYSDATA, dm/host/hle_fs.c)
     mt_replay: bool = False            # multithread replay: DM_VK_MT_REPLAY=1 in env.txt (dm/android/gfx_vk_dq.c), after the profile's env rows
     touch: bool = False                # a game played by touch: the on-screen gamepad starts hidden (TOUCH_SETTINGS), so it takes none of the game's touches
+    settings: list = None              # NAME=VALUE pause-menu defaults of the first launch over the profile's (--setting; android_profile.SETTINGS)
     no_menu_button: bool = False       # no on-screen menu button: DM_MENU_BUTTON=0 in env.txt (dm/android/front_android.c g_menu_btn); Back opens the menu (issue #397)
     native_keyboard: bool = False      # optional Unicode Android IME (requires SDK/JDK)
     external_display: bool = False     # compile the optional external-screen activity with the Android SDK
@@ -109,6 +110,16 @@ def aspect_ratio(s):
     if not m or float(m[1]) <= 0 or float(m[2]) <= 0: return None
     r = float(m[1]) / float(m[2])
     return r if 1 / 8 <= r <= 8 else None
+
+
+def setting_values(rows):
+    """{name: value} of --setting NAME=VALUE rows, checked against the pause menu's settings (android_profile.SETTINGS)"""
+    out = {}
+    for r in rows or ():
+        k, _, v = r.partition('=')
+        if v not in android_profile.SETTINGS.get(k, ()): raise BuildError(f'--setting {r}: ' + ', '.join(f'{n}={"|".join(vs)}' for n, vs in android_profile.SETTINGS.items()))
+        out[k] = v
+    return out
 
 
 def driver_lib_name(path):
@@ -346,6 +357,7 @@ class Port:
         if o.shared_font:
             o.shared_font = Path(o.shared_font).expanduser().resolve()
             if not o.shared_font.is_file() or o.shared_font.suffix.lower() != '.ttf': raise BuildError(f'--shared-font: not a .ttf font: {o.shared_font}')
+        setting_values(o.settings)   # a wrong one fails now, not at the data pack
         o.mods = [str(m) for m in o.mods or [] if str(m).strip()]
         for m in o.mods:   # a missing mod fails now, not after the extraction (its contents are read in user_mods)
             if not Path(m.rsplit(mods.SPLIT, 1)[0] if mods.SPLIT in m else m).expanduser().exists(): raise BuildError(f'--mod: no such file or folder: {m}')
@@ -1374,7 +1386,7 @@ class Port:
                              aoc=self.aoc, sysdata=self.sysdata, romfs_mods=getattr(self, 'mod_romfs', []), language=self.lang, languages=self.languages, package=self.package,
                              env=self.fps_env + font_env + zenv + (['DM_VK_MT_REPLAY=1'] if self.o.mt_replay else [])
                              + (['DM_MENU_BUTTON=0'] if self.o.no_menu_button else []) + ([f'DM_PRESENT_ASPECT={self.o.aspect}'] if self.o.aspect else [])
-                             + ([f'DM_VK_DRIVER={driver_lib_name(self.o.vulkan_driver)}'] if self.o.vulkan_driver else []), settings=TOUCH_SETTINGS if self.o.touch else None,
+                             + ([f'DM_VK_DRIVER={driver_lib_name(self.o.vulkan_driver)}'] if self.o.vulkan_driver else []), settings={**setting_values(self.o.settings), **(TOUCH_SETTINGS if self.o.touch else {})},
                              files={**self.fps_files, **font_files, **({'vk_pipelines.seed.bin': self.o.pipelines} if self.o.pipelines else {})}, profile_h=getattr(self, 'profile_h', None),
                              progress=lambda what: PROG.set(step=f'linking {what}'))
         self.data_path = dst; self.result['data'] = str(dst)

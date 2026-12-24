@@ -1,0 +1,90 @@
+# One build from the library (porter plan / build, the Library tab): the driver and the settings for the chosen device, the player's mods, the staged folder and the kept profile,
+# then the port as `porter port` runs it. The pipeline knows nothing of the library: everything goes in as its ordinary options.
+import time
+from pathlib import Path
+
+from porter import config, datapack, devices, drivers, library, mygames, pipeline, profiles, toolchain
+from porter.adb import Adb, AdbError
+from porter.upstream import BuildError, say
+
+
+def _adb(serial=''):   # the named, the configured or the only connected device; AdbError when there is none
+    cfg = config.load()
+    adb = Adb(toolchain.find_adb(cfg), serial or cfg.get('device'), log=say); adb.pick(); return adb
+
+
+def connected(serial=''):
+    """The Device of the connected (or the named) one; AdbError when there is none to ask"""
+    adb = _adb(serial)
+    return devices.detect(adb.prop('ro.product.model'), adb.gpu())
+
+
+def target(name, serial=''):
+    """The Device a build is for: a devices.DEVICES id, "connected", or a GPU's name ("Adreno 730") for one the catalogue lacks"""
+    if name == 'connected':
+        try: return connected(serial)
+        except AdbError as e: raise BuildError(str(e)) from e
+    if d := devices.by_id(name): return d
+    if gpu := devices.gpu_name(name): return devices.Device('', gpu, gpu)
+    raise BuildError(f'no such device: {name or "(none chosen)"}: one of {", ".join(d.id for d in devices.DEVICES)}, connected, or a GPU such as "Adreno 730"')
+
+
+def device_log(package, serial=''):   # the app's own log on the device, '' when it cannot be read
+    if not package: return ''
+    try: return _adb(serial).read_text(f'{datapack.files_folder(package)}/log.txt')
+    except AdbError: return ''
+
+
+def settings(device, g, ap):
+    """The device's preset for what the game's profile leaves open (settings.txt values)"""
+    out = {k: v for k, v in device.preset.items() if not ap or k not in ap.settings}
+    if 'docked' in out and (g and g.get('op_mode', '') or ap and any(e.startswith('DM_OPMODE') for e in ap.env)): del out['docked']   # the game's mode is the profile's to say
+    return out
+
+
+def driver_for(device, g, ap):
+    page = g.dir / 'README.md' if g else None
+    return drivers.choose(device.gpu, ap.get('vulkan_driver') if ap else '', page.read_text(encoding='utf-8') if page and page.is_file() else '')
+
+
+def plan(game, device):
+    """What a build of this game for this device would use, before it runs"""
+    g, ap = profiles.by_title(int(game.tid, 16))
+    return dict(title_id=game.tid, listed=bool(ap), device=device.as_dict(), driver=driver_for(device, g, ap).as_dict(), settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid))
+
+
+def row(game):
+    """A game as the library lists it (porter library --json)"""
+    g, ap = profiles.by_title(int(game.tid, 16)); st = mygames.state(game.tid); android = profiles.entry(g, ap).status if g else ''
+    status = 'blocked' if game.problem else mygames.status(android, st)
+    return dict(title_id=game.tid, name=(g.get('name', '') if g else '') or st.get('name') or game.name, status=status, android=android, tested=ap.tested if ap else '',
+                reason=game.problem or (st.get('error', '') if status in ('blocked', 'failed') else ''), base=str(game.base or ''), updates=[p.name for p in game.updates],
+                dlc=[p.name for p in game.dlc], bytes=game.bytes, home=str(game.home or ''), notes=game.notes, state=st)
+
+
+def build(game, device, *, driver='', mods=(), language='', mode='', install=False, serial='', debug=False, replace_signer=False, jobs=None, keys=None):
+    """The port of a library game → the pipeline's result. driver: a drivers.BUILDS id or 'system' instead of the plan's; mode: docked | handheld instead of the preset"""
+    if not device.supported: raise BuildError(f'{device.name}: the games need a GPU that reads BC-compressed textures (Adreno, Xclipse), and {device.gpu or "its GPU"} is not known to')
+    if install:   # another device, or none, fails now and not after the shaders
+        try: c = connected(serial)
+        except AdbError as e: raise BuildError(f'{e}: connect the device, or build without installing') from e
+        if c.gpu and c.gpu != device.gpu:
+            raise BuildError(f'the connected device is {c.name} ({c.gpu}), and the build is for {device.name} ({device.gpu}): choose the connected device, or build without installing')
+    g, ap = profiles.by_title(int(game.tid, 16))
+    choice = drivers.Choice(driver, 'player') if driver else driver_for(device, g, ap)
+    if choice.build != drivers.SYSTEM and choice.build not in drivers.BUILDS: raise BuildError(f'no such driver: {choice.build} ({", ".join(["system", *drivers.BUILDS])})')
+    if choice.build != drivers.SYSTEM and not device.gpu.startswith('Adreno'): raise BuildError(f'{choice.build} is a Turnip driver, which runs on Adreno only; {device.name} has {device.gpu}')
+    sets = {'docked': str(int(mode == 'docked'))} if mode else settings(device, g, ap)
+    mygames.record(game.tid, target=device.id, gpu=device.gpu, driver=choice.build, mods=list(mods), settings=sets, built_at=time.strftime('%Y-%m-%d %H:%M'))
+    try:
+        folder = library.stage(game)
+        if not g: mygames.seed_profile(game, folder / f'{game.tid}_build')
+        lib = drivers.SYSTEM if choice.build == drivers.SYSTEM else drivers.ensure(choice.build)
+        say(f'{game.name} for {device.name} ({device.gpu}): driver {drivers.BUILDS[choice.build].name if choice.build in drivers.BUILDS else "of the device"}' + (f'. {choice.note}' if choice.note else ''))
+        o = pipeline.Options(folder=folder, vulkan_driver=lib, mods=list(mods), language=language or config.load().get('language', ''), experimental=not ap, install=install, device=serial,
+                             debug=debug, keys=Path(keys) if keys else None, replace_signer=replace_signer, settings=[f'{k}={v}' for k, v in sets.items()], **({'jobs': jobs} if jobs else {}))
+        r = pipeline.Port(o).run()
+    except Exception as e:
+        mygames.record(game.tid, error=str(e) if isinstance(e, (BuildError, AdbError)) else f'{type(e).__name__}: {e}'); raise
+    mygames.record(game.tid, error='', verdict='', name=r['name'], package=r['package'], version=r['version'], apk=str(r['apk']), data=str(r['data']))
+    return r
