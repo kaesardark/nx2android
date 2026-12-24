@@ -2,17 +2,17 @@
 import os, shutil, sys
 from pathlib import Path
 
-REPO = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent   # the bundle: nxnative/ beside nx2android.exe
+REPO = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parent.parent   # the bundle: nxnative/ beside nx2kami.exe
 LOCAL_TOOLS = REPO / 'tools'   # a developer's toolchains next to the repository (not committed); the player installs their own
 
 
 def user_dir():
-    """The player's nx2android folder: %APPDATA%\\nx2android on Windows, ~/Library/Application Support/nx2android on a Mac, ~/.config/nx2android elsewhere.
+    """The player's nx2kami folder: %APPDATA%\\nx2kami on Windows, ~/Library/Application Support/nx2kami on a Mac, ~/.config/nx2kami elsewhere.
     NX2A_HOME overrides it (tests)"""
     if os.environ.get('NX2A_HOME'): d = Path(os.environ['NX2A_HOME'])
-    elif os.name == 'nt': d = Path(os.environ.get('APPDATA') or Path.home() / 'AppData/Roaming') / 'nx2android'
-    elif sys.platform == 'darwin': d = Path.home() / 'Library/Application Support/nx2android'
-    else: d = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'nx2android'
+    elif os.name == 'nt': d = Path(os.environ.get('APPDATA') or Path.home() / 'AppData/Roaming') / 'nx2kami'
+    elif sys.platform == 'darwin': d = Path.home() / 'Library/Application Support/nx2kami'
+    else: d = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'nx2kami'
     d.mkdir(parents=True, exist_ok=True)
     return d
 

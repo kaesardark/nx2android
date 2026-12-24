@@ -28,7 +28,7 @@ Samsung Galaxy S26 (Snapdragon), Samsung Galaxy Z Fold8.
   can be chosen.
 - **Settings.** The profile's own values win. A device preset only fills what the profile leaves open, and is shown as a starting guess.
 - **Mods.** Found in the game's folder and offered as unticked boxes. One that replaces the game's executable cannot be ticked and says why. RAR and 7z archives are named, not read.
-- **Build.** Runs in `<game root>/_nx2android/<title ID>/` on hard links, so the game folders stay clean and hold no copies.
+- **Build.** Runs in `<game root>/_nx2kami/<title ID>/` on hard links, so the game folders stay clean and hold no copies.
 - **A game outside the list.** After a try the owner marks it: works, has problems, does not start. The first two keep its provisional profile in the player's folder, which
   app updates do not touch, and the next build starts from it. The last two offer a report `.zip`: logs, the survey and the profile; never keys or game files.
 - **Languages.** The library speaks Russian or English, by the system's language. The older tabs stay as they are.

@@ -19,7 +19,7 @@ def ready(): c = config.load(); return bool(c['ss_dev'] and c['ss_dev_password']
 
 def _search(name):
     c = config.load(); login = dict(ssid=c['ss_user'], sspassword=c['ss_password']) if c['ss_user'] and c['ss_password'] else {}
-    q = dict(devid=c['ss_dev'], devpassword=c['ss_dev_password'], softname='nx2android', output='json', systemeid=SWITCH, recherche=name, **login)
+    q = dict(devid=c['ss_dev'], devpassword=c['ss_dev_password'], softname='nx2kami', output='json', systemeid=SWITCH, recherche=name, **login)
     raw = http('ScreenScraper', API + '?' + urllib.parse.urlencode(q), WHY).decode('utf-8', 'replace')
     if 'Erreur de login' in raw[:500]: raise BuildError('ScreenScraper: ' + WHY[403])
     if not raw.strip(): return []

@@ -1,5 +1,5 @@
 # The player's library (porter library / build, the Library tab): the games in the folders the player names, with their updates, DLC and mods, wherever they lie in there.
-# The port itself takes one game in one folder (nsp.scan_nsps), so a build runs in <the games' folder>/_nx2android/<title ID>/, on hard links to the game's files: nothing is copied,
+# The port itself takes one game in one folder (nsp.scan_nsps), so a build runs in <the games' folder>/_nx2kami/<title ID>/, on hard links to the game's files: nothing is copied,
 # nothing is written beside them, and the pipeline's own caches (<title ID>_build) stay there for the next build.
 import os, re, zipfile
 from dataclasses import dataclass, field
@@ -8,7 +8,7 @@ from pathlib import Path
 from porter import dumps, mods
 from porter.upstream import BuildError, nsp
 
-STAGE = '_nx2android'
+STAGE = '_nx2kami'
 OWN = re.compile(rf'{STAGE}$|\..*|[0-9A-F]{{16}}_(build|survey)$|.*-data(\.partial)?$', re.I)   # this app's folders, and hidden ones: never scanned
 PART = re.compile(r'(base|base ?game|games?|nsp|nsz|xci|xcz|updates?|upd|patch|dlc|игра|база|обновлени[ея])', re.I)   # a folder of one part of a game, not the game's
 ARCHIVES = ('.rar', '.7z')

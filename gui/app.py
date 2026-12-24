@@ -1,4 +1,4 @@
-# The nx2android desktop app: a side rail with five tabs over porter (its look: gui/theme.py).
+# The nx2kami desktop app: a side rail with five tabs over porter (its look: gui/theme.py).
 #   Library  the games in the player's folders, built for a device with its driver and settings (gui/library.py)
 #   Port   pick the game folder (porter inspect), options, Port (porter port --progress json): the stage list, the current stage's bar, the log; then open or install the result
 #   Setup  the tools a port needs (porter doctor), downloading the missing ones (porter tools --download), and the saved settings (porter.config): prod.keys, the NDK,
@@ -363,7 +363,7 @@ class SetupTab(QWidget):
         hh = self.table.horizontalHeader(); hh.setSectionResizeMode(0, QHeaderView.ResizeToContents); hh.setSectionResizeMode(1, QHeaderView.ResizeToContents); hh.setSectionResizeMode(2, QHeaderView.Stretch)
         gl.addWidget(self.table)
         note = QLabel('A port needs the <b>Android NDK r27c</b>, the <b>.NET SDK 10</b> and, to install from here, Android <b>platform-tools</b>. '
-                      '<b>Download missing tools</b> fetches them from Google and Microsoft (about 1 GB) into your nx2android folder; or install them yourself and set their paths below. '
+                      '<b>Download missing tools</b> fetches them from Google and Microsoft (about 1 GB) into your nx2kami folder; or install them yourself and set their paths below. '
                       'Your <b>prod.keys</b> must come from your own Switch. Keys and game files never leave your computer except to your own device.')
         note.setWordWrap(True); note.setTextFormat(Qt.RichText); gl.addWidget(note)
         dl = QHBoxLayout(); self.dl_btn = QPushButton('Download missing tools'); self.dl_btn.clicked.connect(self.download)
@@ -391,7 +391,7 @@ class SetupTab(QWidget):
         if items is None: QMessageBox.warning(self, 'Download', 'Could not read the download lists from Google and Microsoft. Check the internet connection and try again.'); return
         if not items: QMessageBox.information(self, 'Download', 'Nothing to download: every tool is there.'); return
         rows = ''.join(f'<li><b>{it["name"]}</b> {it["version"]}, {size(it["size"])}, from {it["url"].split("/")[2]} (<a href="{it["license"]}">license</a>)</li>' for it in items)
-        box = QMessageBox(QMessageBox.Question, 'Download missing tools', f'<p>Download and unpack into your nx2android folder:</p><ul>{rows}</ul>'
+        box = QMessageBox(QMessageBox.Question, 'Download missing tools', f'<p>Download and unpack into your nx2kami folder:</p><ul>{rows}</ul>'
                           '<p>They come from their makers under their own licenses: downloading them means you accept those.</p>', QMessageBox.Yes | QMessageBox.No, self)
         box.setTextFormat(Qt.RichText)
         if box.exec() != QMessageBox.Yes: return
@@ -559,7 +559,7 @@ class SavesTab(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('nx2android'); self.setMinimumSize(1080, 620); room = self.screen().availableGeometry(); self.resize(min(1280, room.width()), min(860, room.height() - 40))
+        self.setWindowTitle('nx2kami'); self.setMinimumSize(1080, 620); room = self.screen().availableGeometry(); self.resize(min(1280, room.width()), min(860, room.height() - 40))
         self.tabs = QStackedWidget(); self.rail = QFrame(); self.rail.setObjectName('rail'); self.rail.setFixedWidth(92); side = QVBoxLayout(self.rail); side.setContentsMargins(0, 10, 0, 10); side.setSpacing(2); self.picks = QButtonGroup(self)
         self.library = LibraryTab(self); self.port = PortTab(self); self.setup = SetupTab(self); self.games = GamesTab(); self.saves = SavesTab()
         for i, (tab, name, kind) in enumerate(((self.library, 'Library', 'library'), (self.port, 'Port', 'port'), (self.games, 'Games', 'games'), (self.saves, 'Saves', 'saves'), (self.setup, 'Setup', 'setup'))):
@@ -579,7 +579,7 @@ class Window(QMainWindow):
 
 
 def main(argv):
-    app = QApplication(argv); app.setApplicationName('nx2android'); theme.apply(app)
+    app = QApplication(argv); app.setApplicationName('nx2kami'); theme.apply(app)
     app.setWindowIcon(QIcon(str(Path(__file__).parent / 'icon.png')))   # docs/images/icon.svg, rendered by devtools/make_app_icon.py
     w = Window(); w.show()
     return app.exec()

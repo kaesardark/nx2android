@@ -51,7 +51,7 @@ class Scan(Base):
         self.assertEqual((found, [p.name for p in unknown]), ([], ['unknown.nsp']))
 
     def test_the_apps_own_folders_are_not_scanned(self):
-        self.put(f'One/One [{A}][v0].nsp'); self.put(f'_nx2android/{A}/One [{A}][v0].nsp'); self.put(f'One/{A}_build/tmp/dumps/One [{B}].nsp')
+        self.put(f'One/One [{A}][v0].nsp'); self.put(f'_nx2kami/{A}/One [{A}][v0].nsp'); self.put(f'One/{A}_build/tmp/dumps/One [{B}].nsp')
         g = self.scan(); self.assertEqual(set(g), {A}); self.assertEqual(g[A].base.parent.name, 'One')
 
     def test_two_bases_keep_one_and_say_so(self):
@@ -69,7 +69,7 @@ class Stage(Base):
     def test_only_the_games_files_as_hard_links(self):
         a = self.put(f'One [{A}][v0].nsp'); self.put(f'sub/One [{A_UPD}][v65536].nsp'); self.put(f'Two [{B}][v0].xci')
         d = library.stage(self.scan()[A])
-        self.assertEqual(d, self.root / '_nx2android' / A); self.assertEqual(sorted(p.name for p in d.iterdir()), [f'One [{A}][v0].nsp', f'One [{A_UPD}][v65536].nsp'])
+        self.assertEqual(d, self.root / '_nx2kami' / A); self.assertEqual(sorted(p.name for p in d.iterdir()), [f'One [{A}][v0].nsp', f'One [{A_UPD}][v65536].nsp'])
         self.assertTrue(os.path.samefile(a, d / a.name))
 
     def test_a_file_that_left_the_game_leaves_the_stage_and_builds_stay(self):

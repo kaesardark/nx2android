@@ -20,6 +20,6 @@ a = Analysis([str(ROOT / 'packaging/nx2android.py')], pathex=[str(ROOT)], binari
              excludes=sorted(NOT_STDLIB - {'test'}), noarchive=False)
 pyz = PYZ(a.pure)
 # u: unbuffered, so the GUI gets each progress line as it is printed; X utf8: the engine's tools write their tables with open() and no encoding
-exe = EXE(pyz, a.scripts, [('u', None, 'OPTION'), ('X utf8', None, 'OPTION')], exclude_binaries=True, name='nx2android', console=True, upx=False,
+exe = EXE(pyz, a.scripts, [('u', None, 'OPTION'), ('X utf8', None, 'OPTION')], exclude_binaries=True, name='nx2kami', console=True, upx=False,
           icon=str(ROOT / 'packaging/nx2android.ico') if sys.platform == 'win32' else None)   # the Mac bundle is a folder, not an .app: no icon there
-coll = COLLECT(exe, a.binaries, a.datas, name='nx2android', upx=False)
+coll = COLLECT(exe, a.binaries, a.datas, name='nx2kami', upx=False)

@@ -35,8 +35,8 @@ RU = {
     'Not in the nx2android list yet. A try guesses its settings from the game files; it may not start.': 'В списке nx2android её пока нет. При попытке настройки подбираются по файлам игры; она может не запуститься.',
     'The last try failed. You can try again or save a report.': 'Последняя попытка не удалась. Можно попробовать ещё раз или сохранить отчёт.',
     'No setting gets past this limit.': 'Это ограничение настройками не обойти.',
-    'This is a 32-bit game, and nx2android runs 64-bit ones only.': 'Это 32-битная игра, а nx2android запускает только 64-битные.',
-    'The game draws with Vulkan, which nx2android does not support.': 'Игра рисует через Vulkan, nx2android это не поддерживает.',
+    'This is a 32-bit game, and nx2kami runs 64-bit ones only.': 'Это 32-битная игра, а nx2kami запускает только 64-битные.',
+    'The game draws with Vulkan, which nx2kami does not support.': 'Игра рисует через Vulkan, nx2kami это не поддерживает.',
     'There is no base game here, only updates or DLC.': 'Здесь нет самой игры, только обновления или DLC.', 'Reason: {why}': 'Причина: {why}', 'Note: {what}': 'Примечание: {what}',
     # the details
     'Driver': 'Драйвер', 'Game language': 'Язык игры', 'Mode': 'Режим', 'Translations and mods': 'Переводы и моды',

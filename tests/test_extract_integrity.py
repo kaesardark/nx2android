@@ -17,7 +17,7 @@ def sdk_candidates():
     exe = 'dotnet.exe' if os.name == 'nt' else 'dotnet'
     appdata = Path(os.environ.get('APPDATA') or Path.home() / 'AppData/Roaming')
     found = [find_dotnet(), shutil.which('dotnet'), os.environ.get('DOTNET_ROOT') and Path(os.environ['DOTNET_ROOT']) / exe,
-             appdata / 'nx2android' / 'toolchains' / 'dotnet' / exe, REPO / 'tools' / 'dotnet' / exe, Path.home() / '.dotnet' / exe]
+             appdata / 'nx2kami' / 'toolchains' / 'dotnet' / exe, REPO / 'tools' / 'dotnet' / exe, Path.home() / '.dotnet' / exe]
     return [Path(f) for f in dict.fromkeys(str(f) for f in found if f)]
 
 

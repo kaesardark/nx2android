@@ -1,6 +1,6 @@
-# Installing nx2android
+# Installing nx2kami
 
-nx2android ports your own Nintendo Switch games to Android. This folder is the whole app: there is nothing to install with pip, and you need no programming. You need:
+nx2kami ports your own Nintendo Switch games to Android. It is based on [nx2android](https://github.com/shirai91/nx2android), whose tested games it lists. This folder is the whole app: there is nothing to install with pip, and you need no programming. You need:
 
 - a Windows PC, a Mac with Apple silicon (M1 or later), or a Linux PC (x64 or ARM; Ubuntu 24.04, Debian 13 or a similarly recent distribution), with about 30 GB free (the tools take 4 GB, a port about twice the game's size);
 - an Android device whose GPU is an **Adreno** (Snapdragon) or **Xclipse** (Exynos 2200 and later). Mali and PowerVR GPUs cannot run these games;
@@ -8,38 +8,38 @@ nx2android ports your own Nintendo Switch games to Android. This folder is the w
 
 ## 1. Start the app
 
-Unzip `nx2android-<version>-windows-x64.zip` anywhere (a short path such as `C:\nx2android` is best) and start **nx2android.exe**. Windows may warn about an unknown app: choose *More info* → *Run anyway*.
+Unzip `nx2kami-<version>-windows-x64.zip` anywhere (a short path such as `C:\nx2kami` is best) and start **nx2kami.exe**. Windows may warn about an unknown app: choose *More info* → *Run anyway*.
 
-On a Mac, unzip `nx2android-<version>-macos-arm64.zip` (double-click it in Finder). The app is not signed by Apple, so macOS stops it: in Terminal, clear the download mark once, then start it:
-
-```
-xattr -dr com.apple.quarantine ~/Downloads/nx2android
-~/Downloads/nx2android/nx2android
-```
-
-On Linux, unzip `nx2android-<version>-linux-x64.zip` (PC) or `nx2android-<version>-linux-arm64.zip` and start **nx2android**:
+On a Mac, unzip `nx2kami-<version>-macos-arm64.zip` (double-click it in Finder). The app is not signed by Apple, so macOS stops it: in Terminal, clear the download mark once, then start it:
 
 ```
-cd ~/Downloads/nx2android
-./nx2android
+xattr -dr com.apple.quarantine ~/Downloads/nx2kami
+~/Downloads/nx2kami/nx2kami
 ```
 
-If the shell says *Permission denied* (some archive programs drop the executable mark when they extract), run `chmod +x nx2android` first. The app needs the system libraries of Ubuntu 24.04 or newer (glibc 2.39): it runs on recent Ubuntu and Mint, Debian 13 and later, Fedora, Arch and the like.
-
-Or take the AppImage, `nx2android-<version>-linux-x64.AppImage` (PC) or `nx2android-<version>-linux-arm64.AppImage`: one file, nothing to unzip. Make it executable (in the file manager: Properties → Permissions → *Allow executing file as program*, or in a terminal) and start it:
+On Linux, unzip `nx2kami-<version>-linux-x64.zip` (PC) or `nx2kami-<version>-linux-arm64.zip` and start **nx2kami**:
 
 ```
-chmod +x ~/Downloads/nx2android-*-linux-x64.AppImage
-~/Downloads/nx2android-*-linux-x64.AppImage
+cd ~/Downloads/nx2kami
+./nx2kami
 ```
 
-It needs FUSE, which most desktop distributions have. If it says FUSE is missing, install `fuse3` (`sudo apt install fuse3` on Ubuntu and Debian), or start it with `--appimage-extract-and-run` as its first argument. The AppImage keeps a copy of the engine (about 15 MB) in `~/.config/nx2android/engine` and makes it again when you start a new AppImage. The command line is the same: `./nx2android-<version>-linux-x64.AppImage -m porter -h`.
+If the shell says *Permission denied* (some archive programs drop the executable mark when they extract), run `chmod +x nx2kami` first. The app needs the system libraries of Ubuntu 24.04 or newer (glibc 2.39): it runs on recent Ubuntu and Mint, Debian 13 and later, Fedora, Arch and the like.
 
-A few antivirus engines may flag `nx2android.exe` (on VirusTotal, 3 of 69 flagged v0.1.1, with generic labels such as "Trojan.Stealer" or "BehavesLike.Injector"; Microsoft Defender, Kaspersky, ESET, BitDefender and the other large engines did not). It is a false positive: the app is a Python program packed with PyInstaller, whose small launcher unpacks a compressed archive of the program and runs it, which heuristic scanners mistake for a packed trojan. The app is not code-signed yet, which adds to the score. Its source is on the project's GitHub page, and you can build the same bundle yourself with `python packaging/build_bundle.py`.
+Or take the AppImage, `nx2kami-<version>-linux-x64.AppImage` (PC) or `nx2kami-<version>-linux-arm64.AppImage`: one file, nothing to unzip. Make it executable (in the file manager: Properties → Permissions → *Allow executing file as program*, or in a terminal) and start it:
+
+```
+chmod +x ~/Downloads/nx2kami-*-linux-x64.AppImage
+~/Downloads/nx2kami-*-linux-x64.AppImage
+```
+
+It needs FUSE, which most desktop distributions have. If it says FUSE is missing, install `fuse3` (`sudo apt install fuse3` on Ubuntu and Debian), or start it with `--appimage-extract-and-run` as its first argument. The AppImage keeps a copy of the engine (about 15 MB) in `~/.config/nx2kami/engine` and makes it again when you start a new AppImage. The command line is the same: `./nx2kami-<version>-linux-x64.AppImage -m porter -h`.
+
+A few antivirus engines may flag `nx2kami.exe` (on VirusTotal, 3 of 69 flagged v0.1.1 of nx2android, which it is based on, with generic labels such as "Trojan.Stealer" or "BehavesLike.Injector"; Microsoft Defender, Kaspersky, ESET, BitDefender and the other large engines did not). It is a false positive: the app is a Python program packed with PyInstaller, whose small launcher unpacks a compressed archive of the program and runs it, which heuristic scanners mistake for a packed trojan. The app is not code-signed yet, which adds to the score. Its source is on the project's GitHub page, and you can build the same bundle yourself with `python packaging/build_bundle.py`.
 
 ## 2. Setup tab (once)
 
-1. Click **Download missing tools**. The app downloads the Android NDK, the .NET SDK and Android platform-tools from Google and Microsoft (about 1 GB) into your nx2android folder. They come under their makers' licenses, which the dialog links to. If you already have them installed, set their paths instead.
+1. Click **Download missing tools**. The app downloads the Android NDK, the .NET SDK and Android platform-tools from Google and Microsoft (about 1 GB) into your nx2kami folder. They come under their makers' licenses, which the dialog links to. If you already have them installed, set their paths instead.
 2. Set **prod.keys** to your keys file and click **Save and check**.
 3. Every line should now have a green ✓.
 
@@ -50,10 +50,10 @@ The app opens here: your games as a wall of covers, and the chosen one's page be
 1. Once, in **Settings**: choose your **prod.keys**, the folders that hold your games, and, if you have it, your console's firmware folder. Subfolders are read too, so updates, DLC and translations can lie in folders of their own inside the game's folder.
 2. **Build for**: choose your device, or **The connected device**.
 3. Choose a game (search, a filter and the cover size are above and below the covers). Its page shows its status, the driver the build will use and why, and the translations and mods found in the game's folder. Tick the ones you want; updates and DLC always go in.
-4. Click **Build**, or **Try** for a game nx2android has no profile for. The app installs it and starts it on the device.
-5. Say how it runs. A game that works, or works with problems, keeps its profile in your nx2android folder, also after an app update. For one that does not, **Save report…** makes a `.zip` with the logs and the profile, without keys or game files.
+4. Click **Build**, or **Try** for a game nx2kami has no profile for. The app installs it and starts it on the device.
+5. Say how it runs. A game that works, or works with problems, keeps its profile in your nx2kami folder, also after an app update. For one that does not, **Save report…** makes a `.zip` with the logs and the profile, without keys or game files.
 
-Builds go in the folder `_nx2android` inside your games folder. The game files there are hard links, which take no space; that needs an NTFS drive. On an exFAT drive each game must have a folder of its own.
+Builds go in the folder `_nx2kami` inside your games folder. The game files there are hard links, which take no space; that needs an NTFS drive. On an exFAT drive each game must have a folder of its own.
 
 A game that is 32-bit or draws with Vulkan cannot run, whatever the settings: the list says so after the first try.
 
@@ -62,7 +62,7 @@ Names and covers come from your own dumps. Descriptions, genres and background p
 - **[IGDB](https://www.igdb.com)**: free, texts in English. It needs a Twitch account with two-factor authentication on. At [dev.twitch.tv](https://dev.twitch.tv/console/apps/create) register an application (OAuth redirect URL `http://localhost`, client type *Confidential*), click **New Secret**, and enter the client ID and the client secret.
 - **[ScreenScraper](https://www.screenscraper.fr)**: texts in several languages. It answers an app only with a developer ID and password, which you ask for on its forum; your own login there is optional and raises the daily limit.
 
-With both set, ScreenScraper is asked first and IGDB fills the gaps. The app sends the games' names and these logins, nothing else. The passwords are kept as plain text in your nx2android folder.
+With both set, ScreenScraper is asked first and IGDB fills the gaps. The app sends the games' names and these logins, nothing else. The passwords are kept as plain text in your nx2kami folder.
 
 The **Port** tab does the same for one folder, with every option.
 
@@ -81,17 +81,17 @@ With **USB debugging** on (Settings → About → tap *Build number* seven times
 The data folder carries the game's own files, its RomFS (most of the game: often 7 to 18 GB). If the same version of the game is already on the device, dumped for an emulator or copied to the SD card, the app can read it from there instead, so the device keeps one copy. Type the folder of that dump's RomFS (the folder that holds the game's own folders, often called `romfs`) in **RomFS on the device** before you install, or install from the command line:
 
 ```
-nx2android.exe -m porter install "<Game>-data" --romfs-at /sdcard/<path to the dump>/romfs
+nx2kami.exe -m porter install "<Game>-data" --romfs-at /sdcard/<path to the dump>/romfs
 ```
 
-(`./nx2android -m porter …` on a Mac.) The installer checks that the folder holds exactly the game's files, gives the app **All files access** (the device does not ask you), does not copy the game's files, and deletes the copy an earlier install left in the app's folder. It compares the names and sizes of all the files, and the content of a sample of them, so a dump of another game version is refused. Later installs, from the app's **Install on device** button too, keep reading that folder; a port of a newer game version needs that version's folder (`--romfs-at` again, or the field). `--romfs-at app` (or `app` in the field) puts the files back in the app's own folder; a folder you chose is left as it is. A folder inside another app's `Android/data` cannot be used: Android lets no app read it. To put the game's files in a folder of your own on the SD card instead, add `--romfs-push` (the **Push the game's RomFS into that folder** box) with an empty folder there.
+(`./nx2kami -m porter …` on a Mac.) The installer checks that the folder holds exactly the game's files, gives the app **All files access** (the device does not ask you), does not copy the game's files, and deletes the copy an earlier install left in the app's folder. It compares the names and sizes of all the files, and the content of a sample of them, so a dump of another game version is refused. Later installs, from the app's **Install on device** button too, keep reading that folder; a port of a newer game version needs that version's folder (`--romfs-at` again, or the field). `--romfs-at app` (or `app` in the field) puts the files back in the app's own folder; a folder you chose is left as it is. A folder inside another app's `Android/data` cannot be used: Android lets no app read it. To put the game's files in a folder of your own on the SD card instead, add `--romfs-push` (the **Push the game's RomFS into that folder** box) with an empty folder there.
 
 ### The game's files on the SD card
 
 Android installs apps only to an SD card formatted as internal storage. On a device whose SD card is portable storage, the app stays in internal storage, but its game files (the RomFS, most of the game) can go on the card: tick **Game data on the SD card**, or install with:
 
 ```
-nx2android.exe -m porter install "<Game>-data" --romfs-at sd
+nx2kami.exe -m porter install "<Game>-data" --romfs-at sd
 ```
 
 The installer copies the game's files into the app's own folder on the card, `Android/data/<package>/files/RomFS`, and gives the app **All files access**. Android deletes that folder when you uninstall the game. A later install, with the box ticked or not, keeps the files on the card and copies only what a new game version changed (files that are not the new version's are deleted). `--romfs-at app` (or `app` in the field) moves the files back into internal storage and deletes them from the card. With no SD card in the device, the install stops before it changes anything. If a USB drive is plugged in too, the SD card is used; with only a USB drive, the files go on it, and the game does not start without it.
@@ -108,4 +108,4 @@ The log at the bottom of the Port tab says why; lines in red are errors. Ask on 
 
 **A touch game does not take some touches.** The on-screen gamepad takes the touches on its buttons and sticks and near them, at the sides of the screen. Open the pause menu (the button at the top centre) and turn the gamepad off: every touch then goes to the game, except a touch on the menu button. For a new port, tick **Touch game** on the Port tab (`--touch`): the gamepad starts hidden. If the game still takes no touch, choose handheld mode in the pause menu: some games read touches only in handheld mode, as on the Switch.
 
-The command line is the same program: `nx2android.exe -m porter -h` (`./nx2android -m porter -h` on a Mac or Linux).
+The command line is the same program: `nx2kami.exe -m porter -h` (`./nx2kami -m porter -h` on a Mac or Linux).

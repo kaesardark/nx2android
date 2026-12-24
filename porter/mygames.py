@@ -45,10 +45,10 @@ def work_folder(g):   # the build folder of g's last build (library.stage, or th
 
 def seed_profile(g, work):
     """Before a build of a game without a profile in dm/games: the provisional profile the pipeline will reuse (work/profile/<id>) is this player's kept one, or none when it is made
-    again: the game's files changed (a new update has other builds, and the old profile would pack the old version), or another nx2android guessed it and it never worked"""
+    again: the game's files changed (a new update has other builds, and the old profile would pack the old version), or another nx2kami guessed it and it never worked"""
     d, st, now = work / 'profile' / g.tid, state(g.tid), dumps_of(g)
     why = 'the game\'s files changed' if st.get('profile_dumps') not in (None, now) else \
-          'another version of nx2android guessed it' if st.get('profile_by') not in (None, __version__) and st.get('verdict') not in ('works', 'issues') else ''
+          'another version of nx2kami guessed it' if st.get('profile_by') not in (None, __version__) and st.get('verdict') not in ('works', 'issues') else ''
     if d.is_dir() and why:
         old = work / 'profile.previous'; nsp.rmtree(old); d.parent.rename(old)
         say(f'the provisional profile of {g.name} is made again: {why} (the old one is in {old})')
@@ -90,7 +90,7 @@ def report(g, dest, keys=None, device_log=''):
         if (survey / 'survey.md').is_file(): texts['survey.md'] = tail(survey / 'survey.md')
         texts.update({f'profile/{p.name}': p.read_text(encoding='utf-8', errors='replace') for p in sorted((work / 'profile' / g.tid).glob('*.tsv'))})
     if device_log: texts['device-log.txt'] = device_log[-TAIL:]
-    dest = Path(dest); dest.mkdir(parents=True, exist_ok=True); out = dest / f'nx2android-report-{g.tid}-{time.strftime("%Y%m%d-%H%M%S")}.zip'
+    dest = Path(dest); dest.mkdir(parents=True, exist_ok=True); out = dest / f'nx2kami-report-{g.tid}-{time.strftime("%Y%m%d-%H%M%S")}.zip'
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for n, t in texts.items(): z.writestr(n, clean(t))
     return out

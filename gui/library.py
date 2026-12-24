@@ -262,8 +262,8 @@ class LibraryTab(QWidget):
         elif s == 'try': out.append(tr('Not in the nx2android list yet. A try guesses its settings from the game files; it may not start.'))
         elif s == 'failed': out.append(tr('The last try failed. You can try again or save a report.'))
         if s == 'blocked':
-            known = 'There is no base game here, only updates or DLC.' if not g['base'] else 'This is a 32-bit game, and nx2android runs 64-bit ones only.' if '32-bit' in why else \
-                    'The game draws with Vulkan, which nx2android does not support.' if 'vulkan' in why.lower() else ''
+            known = 'There is no base game here, only updates or DLC.' if not g['base'] else 'This is a 32-bit game, and nx2kami runs 64-bit ones only.' if '32-bit' in why else \
+                    'The game draws with Vulkan, which nx2kami does not support.' if 'vulkan' in why.lower() else ''
             out.append(tr(known) if known else e(tr('Reason: {why}', why=why)))
             if g['base']: out.append(tr('No setting gets past this limit.'))
         elif why: out.append(e(tr('Reason: {why}', why=why)))
