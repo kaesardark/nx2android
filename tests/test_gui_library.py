@@ -102,6 +102,10 @@ class Library(unittest.TestCase):
             with patch.object(library.QFileDialog, 'getOpenFileName', return_value=(f'/f/{want}.zip', '')): row[0].click()
             self.assertEqual((config.load()['firmware'], self.calls[-1]), (f'/f/{want}.zip', ['firmware', f'/f/{want}.zip', '--json'])); self.assertIn(want, t.fw.text()); self.assertFalse(t.fw.isHidden())
 
+    def test_a_stopped_build_is_tidied_up(self):
+        t = self.tab(); self.assertEqual(self.calls.count(['tidy', '--json']), 1); t.building, t.t0, t.cancelled = 'Wolf', 0, False; t.on_finished(1); self.assertEqual(self.calls.count(['tidy', '--json']), 1)
+        t.cancelled = True; t.on_finished(1); self.assertEqual(self.calls.count(['tidy', '--json']), 2)
+
     def test_search_and_filter_hide_covers(self):
         t = self.tab(); hidden = lambda: [t.grid.item(i).isHidden() for i in range(3)]; names = [g['name'] for g in t.rows]; t.search.setText('wol'); self.assertEqual(hidden(), [n != 'Wolf' for n in names])
         t.search.clear(); t.shown.setCurrentIndex(3); self.assertEqual(hidden(), [n != 'Old' for n in names])

@@ -10,6 +10,7 @@ from porter.paths import user_dir
 from porter.upstream import BuildError, PROG, nsp, say
 
 STAGE = '_nx2kami'
+_held = {}   # {a folder of copies this process builds in: its open file "building"}
 OWN = re.compile(rf'{STAGE}$|\..*|[0-9A-F]{{16}}_(build|survey)$|.*-data(\.partial)?$', re.I)   # this app's folders, and hidden ones: never scanned
 PART = re.compile(r'(base|base ?game|games?|nsp|nsz|xci|xcz|updates?|upd|patch|dlc|игра|база|обновлени[ея])', re.I)   # a folder of one part of a game, not the game's
 ARCHIVES = ('.rar', '.7z')
@@ -102,9 +103,28 @@ def on_network(p):   # a \\server\share, or a drive letter mapped to one; elsewh
 def copies(g): return user_dir() / 'builds' / g.tid
 
 
+def tidy(g=None):
+    """After a build (g), or of any that was stopped (None): the copies of a network drive's games and what their builds unpacked go; the APK, its data, the logs and the provisional
+    profile stay → bytes freed. A build that runs holds <folder>/building open, which Windows does not let another process delete: its files stay"""
+    freed = 0
+    for d in [copies(g)] if g else sorted((user_dir() / 'builds').glob('*')):
+        if d in _held: _held.pop(d).close()
+        try: (d / 'building').unlink(missing_ok=True)
+        except OSError: continue
+        gone = [q for q in d.glob('*') if q.suffix == '.part' or q.name.endswith('-data.partial') or q.is_file() and q.suffix.lower()[1:] in dumps.EXTS]
+        for name, keep in ((f'{d.name}_build', ('logs', 'profile', 'profile.previous')), (f'{d.name}_survey', ('logs', 'survey.md'))): gone += [q for q in (d / name).glob('*') if q.name not in keep]
+        for q in gone:
+            freed += sum(f.stat().st_size for f in ([q] if q.is_file() else q.rglob('*')) if f.is_file() and f.stat().st_nlink == 1)   # the data's files are links to unpacked ones: they stay
+            if q.is_dir(): shutil.rmtree(q, ignore_errors=True)
+            else: q.unlink(missing_ok=True)
+    return freed
+
+
 def local(g):
-    """copies(g), with copies of the game's files: a file already there with the same size and time is kept, so the next build copies nothing"""
-    d = copies(g); d.mkdir(parents=True, exist_ok=True); names = {p.name.casefold(): p.stat() for p in g.files}
+    """copies(g), with copies of the game's files, until tidy(g). One already there with the same size and time is kept"""
+    d = copies(g); d.mkdir(parents=True, exist_ok=True)
+    if d not in _held: _held[d] = open(d / 'building', 'w')
+    names = {p.name.casefold(): p.stat() for p in g.files}
     same = lambda q, s: s and q.stat().st_size == s.st_size and abs(q.stat().st_mtime - s.st_mtime) < 3   # a share may keep times to 2 s
     for q in d.iterdir():
         if q.is_file() and (q.suffix == '.part' or q.suffix.lower()[1:] in dumps.EXTS and not same(q, names.get(q.name.casefold()))): q.unlink()

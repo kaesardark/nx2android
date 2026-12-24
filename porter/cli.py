@@ -109,6 +109,7 @@ def _parser():
     lb = sub.add_parser('library', help='the games in your game folders (porter config games), with their updates and DLC, and whether each can be built')
     tg = sub.add_parser('targets', help='the devices the library builds for'); tg.add_argument('--connected', action='store_true', help='the connected device instead')
     fw = sub.add_parser('firmware', help='how many system content files (.nca) a firmware folder or .zip holds'); fw.add_argument('path', nargs='?', help='default: the configured one'); fw.add_argument('--json', action='store_true', help='one JSON object')
+    td = sub.add_parser('tidy', help='delete the temporary files that a stopped build of a game on a network drive left on this computer'); td.add_argument('--json', action='store_true', help='one JSON object')
     pl = sub.add_parser('plan', help="what a library build of a game would use: the driver and why, the device's settings, the mods in the game's folder")
     bd = sub.add_parser('build', help="build a game of the library for a device: porter port with the plan's driver and settings, updates and DLC from any subfolder; a game without a profile is tried")
     vd = sub.add_parser('verdict', help='say how the last build of a game runs; a game without a profile keeps the one it was built with'); rp = sub.add_parser('report', help="a .zip of a game's build logs and profile, without keys or game files")
@@ -363,6 +364,11 @@ def cmd_info(a):
     return _quiet(a, go, lambda r: print(f'{r["name"]}: ' + (f'from {", ".join(r["info"]["sources"])}' if r['info'] else 'not known') + (f' ({r["warning"]})' if r['warning'] else '')))
 
 
+def cmd_tidy(a):
+    from porter import library
+    return _quiet(a, lambda: dict(freed=library.tidy()), lambda o: print(f'{o["freed"] / 2**30:.1f} GB freed'))
+
+
 def cmd_firmware(a):
     from porter import config, firmware
     from porter.upstream import BuildError
@@ -414,4 +420,4 @@ def main(argv):
     if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')   # game names and progress bars on a Windows console
     a = _parser().parse_args(argv)
     return {'doctor': cmd_doctor, 'profiles': cmd_profiles, 'inspect': cmd_inspect, 'port': cmd_port, 'install': cmd_install, 'devices': cmd_devices, 'tools': cmd_tools, 'config': cmd_config, 'saves': cmd_saves, 'driver': cmd_driver, 'host': cmd_driver,
-            'library': cmd_library, 'targets': cmd_targets, 'firmware': cmd_firmware, 'plan': cmd_plan, 'build': cmd_build, 'verdict': cmd_verdict, 'report': cmd_report, 'info': cmd_info}[a.cmd](a)
+            'library': cmd_library, 'targets': cmd_targets, 'firmware': cmd_firmware, 'tidy': cmd_tidy, 'plan': cmd_plan, 'build': cmd_build, 'verdict': cmd_verdict, 'report': cmd_report, 'info': cmd_info}[a.cmd](a)

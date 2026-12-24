@@ -96,6 +96,8 @@ def build(game, device, *, driver='', mods=(), language='', mode='', install=Fal
         r = pipeline.Port(o).run()
     except Exception as e:
         mygames.record(game.tid, error=str(e) if isinstance(e, (BuildError, AdbError)) else f'{type(e).__name__}: {e}'); raise
+    finally:
+        if freed := library.tidy(game): say(f'deleted the temporary copy of {game.name} and the unpacked files: {freed / 2**30:.1f} GB')
     mygames.record(game.tid, error='', verdict='', name=r['name'], package=r['package'], version=r['version'], apk=str(r['apk']), data=str(r['data']))
     if install and launch:
         try: _adb(serial).start_app(r['package']); say(f'started {r["name"]} on the device')

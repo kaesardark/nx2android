@@ -92,11 +92,12 @@ class Stage(Base):
 
     def test_a_network_drives_game_is_copied_once_and_built_here(self):
         a = self.put(f'One/One [{A}][v0].nsp', b'base'); u = self.put(f'One/One [{A_UPD}][v65536].nsp', b'update')
+        self.addCleanup(library.tidy)
         with patch.object(library, 'on_network', return_value=True):
-            g = self.scan()[A]; d = library.stage(g); self.assertEqual(d, self.root.parent / 'home/builds' / A); self.assertEqual({p.name: p.read_bytes() for p in d.iterdir()}, {a.name: b'base', u.name: b'update'})
+            g = self.scan()[A]; d = library.stage(g); self.assertEqual(d, self.root.parent / 'home/builds' / A); self.assertEqual({p.name: p.read_bytes() for p in d.glob('*.nsp')}, {a.name: b'base', u.name: b'update'})
             self.assertFalse((self.root / '_nx2kami').exists()); (d / f'{A}_build').mkdir(); self.assertEqual(mygames.work_folder(g), d / f'{A}_build')
             with patch.object(library, 'say') as s: library.stage(g); self.assertFalse(s.called)
-            u.unlink(); a.write_bytes(b'another'); library.stage(self.scan()[A]); self.assertEqual({p.name: p.read_bytes() for p in d.iterdir() if p.is_file()}, {a.name: b'another'})
+            u.unlink(); a.write_bytes(b'another'); library.stage(self.scan()[A]); self.assertEqual({p.name: p.read_bytes() for p in d.glob('*.nsp')}, {a.name: b'another'})
             a.write_bytes(b'x' * 9)
             with patch.object(library.shutil, 'disk_usage', return_value=type('U', (), dict(free=5))), self.assertRaisesRegex(BuildError, 'is free'): library.stage(self.scan()[A])
 

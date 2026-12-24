@@ -42,6 +42,29 @@ class Base(unittest.TestCase):
         return autoport.build(self.game(), devices.by_id('oneplus15'), **kw)
 
 
+class Network(Base):   # a game on a network drive is built from a copy here
+    def test_after_a_build_only_its_results_stay(self):
+        for fail in ('', 'no'):
+            d = self.top / 'home/builds' / A; seen = []
+            for n in (f'{A}_build/extract/v0/RomFS/a', f'{A}_build/tmp/b', f'{A}_survey/extract/c', f'{A}_survey/survey.md', 'Wolf.apk', 'Wolf-data/x', 'Wolf-data.partial/y'): (d / n).parent.mkdir(parents=True, exist_ok=True); (d / n).write_text(n)
+            with patch.object(library, 'on_network', return_value=True), self.port(fail=fail, seen=seen):
+                try: self.build()
+                except BuildError: pass
+            self.assertEqual(Path(seen[0][0].folder), d); self.assertEqual({p.relative_to(d).as_posix() for p in d.rglob('*') if p.is_file()},
+                             {f'{A}_build/logs/rewrite.log', f'{A}_build/profile/{A}/game.tsv', f'{A}_survey/survey.md', 'Wolf.apk', 'Wolf-data/x'}, fail)
+            self.assertTrue((self.root / f'Wolf/Wolf [{A}][v0].nsp').is_file()); mygames.verdict(self.game(), 'works'); self.assertTrue((mygames.folder(A) / 'profile').is_dir())
+
+    def test_what_a_stopped_build_left(self):
+        with patch.object(library, 'on_network', return_value=True): d = library.stage(self.game())
+        library._held.pop(d).close(); self.assertGreater(library.tidy(), 0); self.assertEqual(list(d.iterdir()), []); self.assertEqual(library.tidy(), 0)
+
+    def test_a_build_that_runs_keeps_its_files(self):
+        with patch.object(library, 'on_network', return_value=True): d = library.stage(self.game())
+        f = library._held.pop(d); self.addCleanup(f.close)   # as another process sees it
+        with patch.object(Path, 'unlink', side_effect=PermissionError): library.tidy()
+        self.assertTrue((d / f'Wolf [{A}][v0].nsp').is_file())
+
+
 class Status(unittest.TestCase):
     def test_status(self):
         s = mygames.status

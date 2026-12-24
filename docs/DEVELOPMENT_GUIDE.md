@@ -68,6 +68,7 @@ The app's **Library** tab from the command line:
 python -m porter config games "D:\Switch"
 python -m porter targets
 python -m porter firmware <folder or .zip>
+python -m porter tidy
 python -m porter config target rp6
 python -m porter library
 python -m porter plan <title ID>

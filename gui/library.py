@@ -43,7 +43,7 @@ class LibraryTab(QWidget):
         split.setSizes([740, 400]); self.body = QStackedWidget(); self.body.addWidget(split); self.body.addWidget(self._settings()); v.addWidget(self.body, 1); v.addWidget(self._strip())
         self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setFont(QFont('Consolas' if os.name == 'nt' else 'monospace', 9)); self.log.setMaximumBlockCount(20000)
         self.log.setMaximumHeight(170); self.log.setVisible(False); self.log_btn.toggled.connect(self.log.setVisible); v.addWidget(self.log)
-        self.load_settings(); self.show_game(None); self.load_targets(); self.scan()
+        self.load_settings(); self.show_game(None); self.load_targets(); self.scan(); self.tidy()
 
     # ---- the parts of the tab ----
     def _bar(self):
@@ -361,6 +361,9 @@ class LibraryTab(QWidget):
         self.tell(f'{self.building}: ' + (tr('done in {time}', time=took) if code == 0 else tr('cancelled') if self.cancelled or code == 130 else
                                                 tr('failed after {time}: {why}', time=took, why=self.last_red or tr('the log says why'))))
         self.buttons(); self.scan()   # its status, and whether to ask how it runs
+        if self.cancelled: self.tidy()   # a stopped process could not
+
+    def tidy(self): call_json(self, ['tidy', '--json'], lambda o, code: None)
 
     def open_out(self, _=False): QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(self.game['state']['apk']).parent)))
 

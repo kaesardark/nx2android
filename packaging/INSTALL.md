@@ -53,7 +53,7 @@ The app opens here: your games as a wall of covers, and the chosen one's page be
 4. Click **Build**, or **Try** for a game nx2kami has no profile for. The app installs it and starts it on the device.
 5. Say how it runs. A game that works, or works with problems, keeps its profile in your nx2kami folder, also after an app update. For one that does not, **Save report…** makes a `.zip` with the logs and the profile, without keys or game files.
 
-Builds go in the folder `_nx2kami` inside your games folder. The game files there are hard links, which take no space; that needs an NTFS drive. On an exFAT drive each game must have a folder of its own. Games on a network drive are first copied to this computer, into `builds` in your nx2kami folder (`%APPDATA%\nx2kami\builds`), and are built there; the copy stays for the next build, and you may delete it.
+Builds go in the folder `_nx2kami` inside your games folder. The game files there are hard links, which take no space; that needs an NTFS drive. On an exFAT drive each game must have a folder of its own. Games on a network drive are first copied to this computer, into `builds` in your nx2kami folder (`%APPDATA%\nx2kami\builds`), and are built there. After the build, also a failed or cancelled one, the copy and the unpacked files are deleted; the APK, its data and the logs stay in that folder.
 
 A game that is 32-bit or draws with Vulkan cannot run, whatever the settings: the list says so after the first try.
 
