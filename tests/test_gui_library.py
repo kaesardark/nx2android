@@ -106,6 +106,10 @@ class Library(unittest.TestCase):
         t = self.tab(); self.assertEqual(self.calls.count(['tidy', '--json']), 1); t.building, t.t0, t.cancelled = 'Wolf', 0, False; t.on_finished(1); self.assertEqual(self.calls.count(['tidy', '--json']), 1)
         t.cancelled = True; t.on_finished(1); self.assertEqual(self.calls.count(['tidy', '--json']), 2)
 
+    def test_a_language_the_game_lacks_is_said_before_the_build(self):
+        t = self.tab(); t.plan['languages'] = ['en-US', 'ja', 'pt-BR']; pick = lambda c: (t.language.setCurrentIndex(t.language.findData(c)), t.no_lang.isHidden())[1]
+        self.assertFalse(pick('ru')); self.assertTrue(t.go.isEnabled()); self.assertTrue(pick('ja')); self.assertTrue(pick('pt')); self.assertTrue(pick('')); t.plan['languages'] = []; self.assertTrue(pick('ru'))
+
     def test_search_and_filter_hide_covers(self):
         t = self.tab(); hidden = lambda: [t.grid.item(i).isHidden() for i in range(3)]; names = [g['name'] for g in t.rows]; t.search.setText('wol'); self.assertEqual(hidden(), [n != 'Wolf' for n in names])
         t.search.clear(); t.shown.setCurrentIndex(3); self.assertEqual(hidden(), [n != 'Old' for n in names])

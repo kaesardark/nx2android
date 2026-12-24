@@ -85,8 +85,8 @@ class LibraryTab(QWidget):
         self.driver.currentIndexChanged.connect(lambda _: self.why_driver())
         for code, name in LANGUAGES: self.language.addItem(name, code)
         for text, val in (('As recommended', ''), ('Docked (1080p)', 'docked'), ('Handheld (720p, faster)', 'handheld')): self.mode.addItem(tr(text), val)
-        self.why = muted(QLabel(''))
-        form.addRow(tr('Driver'), self.driver); form.addRow(self.why); form.addRow(tr('Game language'), self.language); form.addRow(tr('Mode'), self.mode); o.addLayout(form)
+        self.why, self.no_lang = muted(QLabel('')), muted(QLabel('')); self.no_lang.hide(); self.language.currentIndexChanged.connect(lambda _: self.check_language())
+        form.addRow(tr('Driver'), self.driver); form.addRow(self.why); form.addRow(tr('Game language'), self.language); form.addRow(self.no_lang); form.addRow(tr('Mode'), self.mode); o.addLayout(form)
         self.mods_box = QGroupBox(tr('Translations and mods')); self.mods_lay = QVBoxLayout(self.mods_box); self.mods_lay.setContentsMargins(0, 4, 0, 0); o.addWidget(self.mods_box); self.mods = []
         self.install = QCheckBox(tr('Install and start on the device')); self.install.setChecked(True); self.install.toggled.connect(lambda _: self.buttons()); o.addWidget(self.install)
         self.replace = QCheckBox(tr('Replace an app signed with another key')); self.replace.setToolTip(tr('Deletes its saves.')); o.addWidget(self.replace); v.addWidget(self.opts)
@@ -296,13 +296,18 @@ class LibraryTab(QWidget):
         call_json(self, ['plan', self.game['title_id'], '--for', self.target.currentData(), '--json'], got)
 
     def show_plan(self):
-        self.driver.clear()
+        self.driver.clear(); self.check_language()
         if not self.plan: self.why.setText(self.error); return
         d = self.plan['driver']; own = tr("the device's own driver")
         self.driver.addItem(tr('Automatic: {name}', name=d['name'] or own), '')
         for b in self.plan['drivers']: self.driver.addItem(b['name'] or own, b['id'])
         self.mode.setItemText(0, tr('As recommended') + (f' ({tr("recommended here: handheld")})' if self.plan['settings'].get('docked') == '0' else ''))
         if [m['spec'] for m in self.plan['mods']] != [m['spec'] for m, _ in self.mods] or not self.mods: self.show_mods(self.plan['mods'])
+
+    def check_language(self):   # before the build, that the game does not have the chosen language
+        have, want = (self.plan or {}).get('languages') or [], self.language.currentData() or ''; lacks = bool(have and want) and want.split('-')[0] not in [c.split('-')[0] for c in have]
+        self.no_lang.setVisible(lacks)
+        if lacks: self.no_lang.setText(tr('The base game does not have this language. Unless an update adds it, the game is built in English or its first language.')); self.no_lang.setStyleSheet(f'color: {theme.AMBER}')
 
     def why_driver(self):
         if not self.plan or self.driver.currentData(): self.why.setText(''); return

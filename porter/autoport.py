@@ -51,7 +51,7 @@ def plan(game, device):
     """What a build of this game for this device would use, before it runs"""
     g, ap = profiles.by_title(int(game.tid, 16))
     return dict(title_id=game.tid, listed=bool(ap), device=device.as_dict(), driver=driver_for(device, g, ap).as_dict(), drivers=[dict(id=drivers.SYSTEM, name='')] + [dict(id=b.id, name=drivers.title(b.id)) for b in drivers.fits(device.gpu)],
-                settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid))
+                settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid), languages=covers.languages(game.tid))
 
 
 def art(g):   # a wide picture of a listed game: the one its page (README.md) shows, '' without one
@@ -91,7 +91,7 @@ def build(game, device, *, driver='', mods=(), language='', mode='', install=Fal
         if not g: mygames.seed_profile(game, folder / f'{game.tid}_build')
         lib = drivers.SYSTEM if choice.build == drivers.SYSTEM else drivers.ensure(choice.build)
         say(f'{game.name} for {device.name} ({device.gpu}): driver {drivers.title(choice.build) or "of the device"}' + (f'. {choice.note}' if choice.note else ''))
-        o = pipeline.Options(folder=folder, vulkan_driver=lib, mods=list(mods), language=language or config.load().get('language', ''), experimental=not ap, install=install, device=serial,
+        o = pipeline.Options(folder=folder, vulkan_driver=lib, mods=list(mods), language=language or config.load().get('language', ''), any_language=True, experimental=not ap, install=install, device=serial,
                              debug=debug, keys=Path(keys) if keys else None, replace_signer=replace_signer, settings=[f'{k}={v}' for k, v in sets.items()], **({'jobs': jobs} if jobs else {}))
         r = pipeline.Port(o).run()
     except Exception as e:

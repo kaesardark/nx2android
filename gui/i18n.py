@@ -47,6 +47,8 @@ RU = {
     'No better driver is known for {gpu}.': 'Для {gpu} лучший драйвер неизвестен.',
     'nx2android tested this game on {gpu} with: {what}. Try that one if the picture is wrong.': 'В nx2android эту игру проверяли на {gpu} с драйвером: {what}. Если картинка с ошибками, попробуйте его.',
     'The game was tested with Turnip, which runs on Adreno only: it may draw wrongly here.': 'Игру проверяли с Turnip, а он работает только на Adreno: здесь возможны ошибки картинки.',
+    'The base game does not have this language. Unless an update adds it, the game is built in English or its first language.':
+        'В самой игре этого языка нет. Если его не добавляет обновление, игра соберётся на английском или на первом из её языков.',
     'As recommended': 'Как рекомендовано', 'Docked (1080p)': 'Док-режим (1080p)', 'Handheld (720p, faster)': 'Портативный (720p, быстрее)',
     'recommended here: handheld': 'здесь рекомендован портативный',
     'None found in the game\'s folder.': 'В папке игры не найдены.', 'Put the game in a folder of its own to use mods.': 'Чтобы подключать моды, положите игру в отдельную папку.',

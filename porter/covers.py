@@ -64,6 +64,10 @@ def control(path, tid, keys):
     return {}
 
 
+def languages(tid):   # the base game's languages by its control data, [] when that was never read; an update may add some
+    return nacp.languages(user_dir() / 'covers' / tid / 'control.nacp')
+
+
 def look(game, keys):
     """(name, path of the icon) of a library game, ('', '') when they cannot be read"""
     d = user_dir() / 'covers' / game.tid; icon, stamp = d / 'icon.jpg', d / 'dump.txt'

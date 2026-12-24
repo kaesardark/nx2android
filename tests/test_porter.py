@@ -1,5 +1,5 @@
 # Unit tests of the port pipeline's own parts (python -m unittest discover tests). They need no game files, toolchains or device.
-import hashlib, importlib.util, json, os, random, re, shutil, struct, sys, tempfile, unittest
+import hashlib, importlib.util, json, os, random, re, shutil, struct, sys, tempfile, unittest, unittest.mock
 from pathlib import Path
 from unittest import mock
 
@@ -445,6 +445,15 @@ class Misc(unittest.TestCase):
         self.assertTrue(pipeline.Options.from_args(cli._parser().parse_args(['port', 'x', '--no-menu-button'])).no_menu_button)   # the CLI passes it on
         front = (Path(pipeline.__file__).parents[1] / 'nxnative/dm/android/front_android.c').read_text(encoding='utf-8')
         self.assertIn('getenv("DM_MENU_BUTTON")', front)   # the name the device reads is the name porter writes
+
+    def test_a_language_the_game_lacks(self):
+        have = ['en-US', 'ja', 'fr']
+        with self.assertRaisesRegex(pipeline.BuildError, 'no ru'): pipeline.pick_language('ru', have)
+        with unittest.mock.patch.object(pipeline, 'say') as say:
+            for asked, langs, want in (('ru', have, 'en-US'), ('ru', ['ja'], 'ja')): self.assertEqual(pipeline.pick_language(asked, langs, True), want)
+            self.assertEqual(say.call_count, 2)
+            for asked, langs, want in (('ru', [], 'ru'), ('ja', have, 'ja'), ('fr-CA', have, 'fr'), ('', ['ja'], 'ja'), ('System', have, 'system')): self.assertEqual(pipeline.pick_language(asked, langs, True), want)
+            self.assertEqual(say.call_count, 2)
 
     def test_sysdata_no_firmware_text(self):   # the [RED] line without --firmware: MiiModel's wording as before; the shared fonts say what the host draws instead
         mii = pipeline.sysdata_no_firmware('Mario Kart 8 Deluxe', [0x0100000000000802])

@@ -56,6 +56,7 @@ class Options:
     out: Path = None                   # where the APK and the data pack go (default: the game folder)
     version: str = ''                  # v<N> to pack (default: the newest in the folder)
     language: str = ''                 # a code, a name or system (default: English)
+    any_language: bool = False         # a language the game lacks: go on with English or the game's first one (the library: one setting serves every game)
     app_name: str = ''                 # the launcher label (default: the game's name in its control data)
     icon: Path = None                  # --icon: a picture as the app's icon instead of the game's (a collection's games all carry the collection's)
     install: bool = False              # install on the device after packing
@@ -156,6 +157,15 @@ TOUCH_SETTINGS = {'overlay': '0'}
 
 MIIMODEL_TITLE = 0x0100000000000802
 FONT_TITLES = (0x0100000000000811, 0x0100000000000810, 0x0100000000000814, 0x0100000000000813, 0x0100000000000812)   # FontStandard, FontNintendoExtension, FontChineseSimplified, FontChineseTraditional, FontKorean (hle_sdk16.c font_get)
+def pick_language(asked, have, any_language=False):   # the code a port is made with; have: the game's languages. one it lacks stops the port, or with any_language gives way to English or the game's first
+    if asked and asked.strip().lower() == 'system': return 'system'
+    want = nsp.language_code(asked) if asked else 'en-US'
+    if not want: raise BuildError(f'unknown game language {asked!r}')
+    lang = nsp.game_language(want, bool(asked) and not any_language, have)
+    if asked and lang.split('-')[0] != want.split('-')[0]: say(f'the game has no {want}: it is built in {lang} (it has {nsp.language_list(have)})')
+    return lang
+
+
 def sysdata_no_firmware(name, ids):   # the one [RED] line for a profile whose system data is not given (--firmware): what the host draws in its place
     text = f'{name} reads system data from the console\'s firmware ({", ".join(f"{t:016x}" for t in ids)}); without --firmware <your firmware dump\'s system content folder> the host\'s stand-in is used'
     if MIIMODEL_TITLE in ids: text += ' and those parts draw nothing (MiiModel: the Mii heads)'
@@ -558,12 +568,7 @@ class Port:
         self.display = nacp.version(self.game / 'control.nacp') or nacp.version(self.base / 'control.nacp') or '1.0'
         lang_in = o.language or self.cfg.get('language')
         self.languages = nacp.languages(self.game / 'control.nacp') or nacp.languages(self.base / 'control.nacp')
-        if lang_in and lang_in.strip().lower() == 'system':
-            self.lang = 'system'
-        else:
-            want = nsp.language_code(lang_in) if lang_in else 'en-US'
-            if not want: raise BuildError(f'unknown game language {lang_in!r}')
-            self.lang = nsp.game_language(want, bool(lang_in), self.languages)
+        self.lang = pick_language(lang_in, self.languages, o.any_language)
         say(f'app: {self.app_name} {self.display} ({self.package}), game language {self.lang}')
 
     def mem_profile(self):
