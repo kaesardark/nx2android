@@ -60,6 +60,23 @@ Set **Game language** to **Follow Android system language** in the GUI, or pass 
 At launch the Android host maps the device's locale to a language supported by the game.
 Restart the app after changing the device language.
 
+### Library
+
+The app's **Library** tab from the command line:
+
+```
+python -m porter config games "D:\Switch"
+python -m porter targets
+python -m porter config target rp6
+python -m porter library
+python -m porter plan <title ID>
+python -m porter build <title ID> --mod "D:\Switch\Game\Translation" --install --launch
+python -m porter verdict <title ID> works
+python -m porter report <title ID> --out .
+```
+
+`build` tries a game that has no profile, as `port --experimental` does. `--for "Adreno 730"` builds for a device that is not in the catalogue. How it works: [ARCHITECTURE.md](ARCHITECTURE.md), **Library**.
+
 ### Saves
 
 `porter saves` does what the app's **Saves** tab does (see the README's [Saves](../README.md#saves)):

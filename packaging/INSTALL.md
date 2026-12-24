@@ -43,13 +43,29 @@ A few antivirus engines may flag `nx2android.exe` (on VirusTotal, 3 of 69 flagge
 2. Set **prod.keys** to your keys file and click **Save and check**.
 3. Every line should now have a green ✓.
 
-## 3. Port tab
+## 3. Library tab
+
+The app opens here. It speaks Russian on a Russian system, English otherwise.
+
+1. Once: choose your **prod.keys**, the folders that hold your games, and, if you have it, your console's firmware folder. Subfolders are read too, so updates, DLC and translations can lie in folders of their own inside the game's folder.
+2. **Build for**: choose your device, or **The connected device**.
+3. Choose a game. The right side shows its status, the driver the build will use and why, and the translations and mods found in the game's folder. Tick the ones you want; updates and DLC always go in.
+4. Click **Build**, or **Try** for a game nx2android has no profile for. The app installs it and starts it on the device.
+5. Say how it runs. A game that works, or works with problems, keeps its profile in your nx2android folder, also after an app update. For one that does not, **Save report…** makes a `.zip` with the logs and the profile, without keys or game files.
+
+Builds go in the folder `_nx2android` inside your games folder. The game files there are hard links, which take no space; that needs an NTFS drive. On an exFAT drive each game must have a folder of its own.
+
+A game that is 32-bit or draws with Vulkan cannot run, whatever the settings: the list says so after the first try.
+
+The **Port** tab does the same for one folder, with every option.
+
+## 4. Port tab
 
 1. Choose the game's folder. The card under it says which game it found and whether it can be ported: the **Games** tab lists the supported ones.
 2. Click **Port**. The first port of a game takes a while: extraction, rewriting the game's code, translating its shaders (2 to 6 minutes on a fast 20-thread PC with an SSD, much longer on a slow one or a hard disk). Later ports reuse what has not changed.
 3. The APK and the game's data folder (`<Game>-data`) appear in the game's folder. **Open output folder** shows them.
 
-## 4. Put it on the device
+## 5. Put it on the device
 
 With **USB debugging** on (Settings → About → tap *Build number* seven times, then Settings → Developer options → USB debugging) and the device plugged in, tick **Install on the device when done** before porting, or click **Install on device** afterwards. Allow the computer when the device asks.
 

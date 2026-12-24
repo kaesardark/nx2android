@@ -1,0 +1,59 @@
+# The library tab's languages: tr() takes the English text and gives it in the system's language when it is Russian (NX2A_LANG=en|ru overrides). The other tabs are English only.
+import os
+
+from PySide6.QtCore import QLocale
+
+RU = {
+    'Library': 'Библиотека',
+    # first-run settings
+    'Settings (once)': 'Настройка (один раз)', 'Settings…': 'Настройки…',
+    'prod.keys of your console': 'prod.keys вашей приставки', 'Firmware folder (.nca)': 'Папка прошивки (.nca)', 'Game folders': 'Папки с играми',
+    'optional: only some games read it': 'необязательно: нужна только некоторым играм', 'Add…': 'Добавить…', 'Remove': 'Убрать', 'Browse…': 'Обзор…',
+    'Keys, firmware and games stay on this computer.': 'Ключи, прошивка и игры остаются на этом компьютере.',
+    'Still missing: {what}.': 'Ещё не хватает: {what}.', 'Download tools': 'Скачать инструменты',
+    # the bar
+    'Build for:': 'Собирать для:', 'The connected device': 'Подключённое устройство', 'Refresh': 'Обновить', 'Search': 'Поиск',
+    'reading the game folders…': 'читаю папки с играми…', '{n} games': 'Игр: {n}', 'Add a folder with your games in the settings above.': 'Добавьте папку с играми в настройках выше.',
+    'No games found in these folders.': 'В этих папках игр не нашлось.', 'not a folder: {path}': 'нет такой папки: {path}',
+    'no title ID in {n} files (are the keys set?): {names}': 'файлы без title ID, {n} шт. (заданы ли ключи?): {names}',
+    # the table and statuses
+    'Status': 'Статус', 'Game': 'Игра', 'Contents': 'Состав', 'Size': 'Размер', 'update': 'обновление', '{n} updates': 'обновлений: {n}', '{n} DLC': 'DLC: {n}', 'base game': 'игра',
+    'playable': 'играбельна', 'partly works': 'частично', 'works for you': 'работает у вас', 'can be tried': 'можно попробовать', 'last try failed': 'не вышло', 'will not run': 'не пойдёт',
+    'Tested by nx2android: {what}': 'Проверена в nx2android: {what}',
+    'Plays, with parts missing.': 'Работает, но не полностью.', 'You marked it as working. Its profile is kept.': 'Вы отметили её как рабочую. Профиль сохранён.',
+    'Not in the nx2android list yet. A try guesses its settings from the game files; it may not start.': 'В списке nx2android её пока нет. При попытке настройки подбираются по файлам игры; она может не запуститься.',
+    'The last try failed. You can try again or save a report.': 'Последняя попытка не удалась. Можно попробовать ещё раз или сохранить отчёт.',
+    'No setting gets past this limit.': 'Это ограничение настройками не обойти.',
+    'This is a 32-bit game, and nx2android runs 64-bit ones only.': 'Это 32-битная игра, а nx2android запускает только 64-битные.',
+    'The game draws with Vulkan, which nx2android does not support.': 'Игра рисует через Vulkan, nx2android это не поддерживает.',
+    'There is no base game here, only updates or DLC.': 'Здесь нет самой игры, только обновления или DLC.', 'Reason: {why}': 'Причина: {why}', 'Note: {what}': 'Примечание: {what}',
+    # the details
+    'Choose a game.': 'Выберите игру.', 'Driver': 'Драйвер', 'Game language': 'Язык игры', 'Mode': 'Режим', 'Translations and mods': 'Переводы и моды',
+    'Automatic: {name}': 'Автоматически: {name}', "the device's own driver": 'драйвер устройства',
+    'Your choice for {gpu}: the newest release, looked up at each build.': 'Ваш выбор для {gpu}: последний релиз, проверяется при каждой сборке.', "The game's profile asks for it.": 'Его требует профиль игры.',
+    'No better driver is known for {gpu}.': 'Для {gpu} лучший драйвер неизвестен.',
+    'nx2android tested this game on {gpu} with: {what}. Try that one if the picture is wrong.': 'В nx2android эту игру проверяли на {gpu} с драйвером: {what}. Если картинка с ошибками, попробуйте его.',
+    'The game was tested with Turnip, which runs on Adreno only: it may draw wrongly here.': 'Игру проверяли с Turnip, а он работает только на Adreno: здесь возможны ошибки картинки.',
+    'As recommended': 'Как рекомендовано', 'Docked (1080p)': 'Док-режим (1080p)', 'Handheld (720p, faster)': 'Портативный (720p, быстрее)',
+    'recommended here: handheld': 'здесь рекомендован портативный',
+    'None found in the game\'s folder.': 'В папке игры не найдены.', 'Put the game in a folder of its own to use mods.': 'Чтобы подключать моды, положите игру в отдельную папку.',
+    "replaces the game's executable: not supported": 'заменяет исполняемый файл игры: не поддерживается', 'unpack this archive into the game\'s folder first': 'сначала распакуйте архив в папку игры',
+    'cannot be read: {why}': 'не читается: {why}', 'translation': 'перевод',
+    'Install and start on the device': 'Установить и запустить на устройстве', 'Replace an app signed with another key (deletes its saves)': 'Заменить приложение с другой подписью (удалит его сохранения)',
+    'Build': 'Собрать', 'Try': 'Попробовать', 'Cancel': 'Отмена', 'Open folder': 'Открыть папку', 'Save report…': 'Сохранить отчёт…',
+    'How does it run?': 'Как она работает?', 'Works': 'Работает', 'Has problems': 'С проблемами', 'Does not start': 'Не запускается',
+    'Folder for the report': 'Папка для отчёта', 'Report saved: {file}. It holds logs and the profile, no keys or game files.': 'Отчёт сохранён: {file}. В нём журналы и профиль, без ключей и файлов игры.',
+    # the build
+    'starting…': 'запуск…', 'done in {time}': 'готово за {time}', 'cancelled': 'отменено', 'failed after {time}: {why}': 'не вышло через {time}: {why}', 'the log says why': 'причина в журнале',
+    'Set prod.keys first.': 'Сначала укажите prod.keys.', 'Log': 'Журнал',
+}
+
+
+def language():
+    want = os.environ.get('NX2A_LANG', '')
+    return want if want in ('en', 'ru') else 'ru' if QLocale.system().name().startswith('ru') else 'en'
+
+
+def tr(text, **kw):
+    s = RU.get(text, text) if language() == 'ru' else text
+    return s.format(**kw) if kw else s

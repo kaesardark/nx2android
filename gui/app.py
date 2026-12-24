@@ -1,4 +1,5 @@
-# The nx2android desktop app: four tabs over porter.
+# The nx2android desktop app: five tabs over porter.
+#   Library  the games in the player's folders, built for a device with its driver and settings (gui/library.py)
 #   Port   pick the game folder (porter inspect), options, Port (porter port --progress json): the stage list, the current stage's bar, the log; then open or install the result
 #   Setup  the tools a port needs (porter doctor), downloading the missing ones (porter tools --download), and the saved settings (porter.config): prod.keys, the NDK,
 #          dotnet, adb, the output folder, the firmware folder (porter port --firmware), the device
@@ -15,30 +16,13 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
                                QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from porter import config
+from gui.common import LANGUAGES, hms, path_row, size
+from gui.i18n import tr
+from gui.library import LibraryTab
 from gui.runner import Porter, call_json
 
-LANGUAGES = [('', 'English (default)'), ('ja', 'Japanese'), ('fr', 'French'), ('de', 'German'), ('it', 'Italian'), ('es', 'Spanish'), ('nl', 'Dutch'), ('pt', 'Portuguese'),
-             ('ru', 'Russian'), ('ko', 'Korean'), ('zh-Hans', 'Chinese (Simplified)'), ('zh-Hant', 'Chinese (Traditional)')]
 MOD_SEP = ' | '   # between the Mods field's paths (a path may hold ';' or ':')
 STATUS_COLOUR = {'playable': '#2e7d32', 'wip': '#ef6c00', 'boots': '#ef6c00', 'experimental': '#ef6c00', 'ios only': '#757575'}
-
-
-def hms(s):
-    s = int(s or 0); return f'{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}' if s >= 3600 else f'{s // 60}:{s % 60:02d}'
-
-
-def size(b):
-    for u, d in (('GB', 2**30), ('MB', 2**20), ('KB', 2**10)):
-        if b >= d: return f'{b / d:.1f} {u}'
-    return f'{b} B'
-
-
-def path_row(edit, pick, pick2=None, label2=None):   # a line edit with a Browse button (a second, pick2: the game folder takes a folder or one dump file)
-    w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setAlignment(Qt.AlignTop)
-    b = QPushButton('Browse…'); b.clicked.connect(pick)
-    h.addWidget(edit, 1); h.addWidget(b)
-    if pick2: b2 = QPushButton(label2); b2.clicked.connect(pick2); h.addWidget(b2)
-    return w
 
 
 def with_info(field, tip):   # a field with the style's information icon after it, which shows tip on hover (the field shows it too)
@@ -259,7 +243,7 @@ class PortTab(QWidget):
     def start(self):
         cfg = config.load()
         if not cfg.get('keys'):
-            QMessageBox.warning(self, 'prod.keys', 'Set the path of your prod.keys on the Setup tab first.'); self.win.tabs.setCurrentIndex(1); return
+            QMessageBox.warning(self, 'prod.keys', 'Set the path of your prod.keys on the Setup tab first.'); self.win.tabs.setCurrentWidget(self.win.setup); return
         args = ['port', self.folder.text().strip(), '--progress', 'json']
         if self.app_name.text().strip(): args += ['--app-name', self.app_name.text().strip()]
         if self.language.currentData(): args += ['--language', self.language.currentData()]
@@ -453,7 +437,7 @@ class SetupTab(QWidget):
                 self.table.setItem(i, 0, mark); self.table.setItem(i, 1, QTableWidgetItem(r['name']))
                 self.table.setItem(i, 2, QTableWidgetItem(r['detail'] + (f'  →  {r["fix"]}' if r['fix'] and not r['ok'] else '')))
             self.table.resizeRowsToContents()
-            self.win.set_ready(bool(rows) and all(r['ok'] or not r['required'] for r in rows))
+            self.win.set_ready(rows)
         call_json(self, ['doctor', '--json'], got)
 
 
@@ -573,19 +557,17 @@ class SavesTab(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('nx2android'); self.resize(997, 820)
+        self.setWindowTitle('nx2android'); self.resize(1100, 820)
         self.tabs = QTabWidget()
-        self.port = PortTab(self); self.setup = SetupTab(self); self.games = GamesTab(); self.saves = SavesTab()
-        self.tabs.addTab(self.port, 'Port'); self.tabs.addTab(self.setup, 'Setup'); self.tabs.addTab(self.games, 'Games'); self.tabs.addTab(self.saves, 'Saves')
+        self.library = LibraryTab(self); self.port = PortTab(self); self.setup = SetupTab(self); self.games = GamesTab(); self.saves = SavesTab()
+        for tab, name in ((self.library, tr('Library')), (self.port, 'Port'), (self.setup, 'Setup'), (self.games, 'Games'), (self.saves, 'Saves')): self.tabs.addTab(tab, name)
         self.setCentralWidget(self.tabs)
-        self.first = True
 
-    def set_ready(self, ok):   # the first check: a missing requirement opens the Setup tab
-        if self.first and not ok: self.tabs.setCurrentWidget(self.setup)
-        self.first = False
+    def set_ready(self, rows):   # Setup's check of the tools: the library, where the app opens, says what is missing
+        self.library.set_missing([r['name'] for r in rows or [] if r['required'] and not r['ok']])
 
     def closeEvent(self, ev):   # a running port, install or download ends with the window: Qt would end porter alone, not the dotnet, clang and adb it started
-        for p in (self.port.porter, self.setup.fetch): p.stop()
+        for p in (self.library.porter, self.port.porter, self.setup.fetch): p.stop()
         super().closeEvent(ev)
 
 
