@@ -11,7 +11,7 @@ try:
 except ImportError:
     QApplication = None
 if QApplication is not None:
-    from gui import i18n, library
+    from gui import i18n, library, theme
 from porter import config
 
 A, B, C = '0100AAAAAAAA0000', '0100BBBBBBBB0000', '0100CCCCCCCC0000'
@@ -44,10 +44,11 @@ class Library(unittest.TestCase):
             if args[3] == 'connected': done({'error': 'no device connected'}, 1)
             else: done(dict(title_id=args[1], listed=False, device=dict(id=args[3], name='D', gpu='Adreno 740'), driver=dict(build='k', name='Turnip R8', why='maker', tested='KIMCHI', note=''),
                             drivers=[dict(id='system', name=''), dict(id='k', name='Turnip R8')], settings={}, mods=self.mods), 0)
+        elif kind == 'info': done(self.info(args[1]), 0)
         else: done(dict(game(args[1], 'Wolf', 'mine'), file='/r.zip'), 0)
 
     def tab(self, tid=A):
-        t = library.LibraryTab(None); t.table.selectRow(next(i for i, g in enumerate(t.rows) if g['title_id'] == tid)); return t
+        t = library.LibraryTab(None); t.grid.setCurrentRow(next(i for i, g in enumerate(t.rows) if g['title_id'] == tid)); return t
 
     def started(self, t):
         with patch.object(t.porter, 'start') as s: t.build()
@@ -75,15 +76,33 @@ class Library(unittest.TestCase):
         t.verdicts['works'].click(); self.assertIn(['verdict', A, 'works', '--json'], self.calls)
 
     def test_settings_open_only_while_something_is_missing(self):
-        t = self.tab(); self.assertTrue(t.box.isHidden()); t.set_missing(['Android NDK']); self.assertFalse(t.box.isHidden()); self.assertIn('Android NDK', t.need.text()); self.assertFalse(t.go.isEnabled())
-        config.set_value('keys', ''); t = library.LibraryTab(None); self.assertFalse(t.box.isHidden()); self.assertIn('prod.keys', t.need.text())
+        t = self.tab(); self.assertFalse(t.set_btn.isChecked()); t.set_missing(['Android NDK']); self.assertEqual(t.body.currentIndex(), 1); self.assertIn('Android NDK', t.need.text()); self.assertFalse(t.go.isEnabled())
+        config.set_value('keys', ''); t = library.LibraryTab(None); self.assertEqual(t.body.currentIndex(), 1); self.assertIn('prod.keys', t.need.text())
 
     def test_a_failed_build_shows_the_last_reason(self):
         t = self.tab(); self.started(t); t.on_event({'ev': 'say', 'msg': '[RED] <no> shaders'}); t.on_finished(1); self.assertIn('<no> shaders', t.step.text())
 
+    def test_screenscraper_is_asked_once_per_unknown_game_and_only_with_a_developer_id(self):
+        self.tab(); self.assertFalse([c for c in self.calls if c[0] == 'info']); config.set_value('ss_dev', 'd'); config.set_value('ss_dev_password', 'p'); self.games[1]['info'] = {}
+        self.info = lambda tid: {**next(g for g in self.games if g['title_id'] == tid), 'info': dict(text={'en': 'A <b>wolf</b>. ' * 60}, genres={'en': ['Adventure']}, released='2014-07-08')}
+        t = self.tab(); self.assertEqual([c[1] for c in self.calls if c[0] == 'info'], [A, C]); self.assertIn('&lt;b&gt;', t.story.text()); self.assertIn('Adventure', t.facts.text()); self.assertIn('2014', t.facts.text())
+        n = len(t.story.text()); t.show_whole(); self.assertGreater(len(t.story.text()), n)
+
+    def test_a_refusal_ends_the_asking_and_is_shown(self):
+        config.set_value('ss_dev', 'd'); config.set_value('ss_dev_password', 'p'); self.info = lambda tid: {'error': 'ScreenScraper: refused'}
+        t = self.tab(); self.assertEqual(len([c for c in self.calls if c[0] == 'info']), 1); self.assertIn('refused', t.step.text()); self.assertFalse(t.strip.isHidden())
+
+    def test_search_and_filter_hide_covers(self):
+        t = self.tab(); hidden = lambda: [t.grid.item(i).isHidden() for i in range(3)]; names = [g['name'] for g in t.rows]; t.search.setText('wol'); self.assertEqual(hidden(), [n != 'Wolf' for n in names])
+        t.search.clear(); t.shown.setCurrentIndex(3); self.assertEqual(hidden(), [n != 'Old' for n in names])
+
+    def test_the_page_and_covers_draw_with_and_without_pictures(self):
+        self.games[0].update(cover=str(REPO / 'gui/icon.png'), art='/gone.jpg'); self.games[2]['name'] = 'Оченьдлинноеназваниебезпробелов' * 3; t = self.tab(); t.resize(1200, 800)
+        for i in range(3): t.grid.setCurrentRow(i); self.assertFalse(t.grab().isNull()); self.assertGreaterEqual(theme.contrast(t.hero.accent, theme.INK), 5.5)
+
     def test_every_text_has_a_russian_one(self):
         src = (REPO / 'gui/library.py').read_text(encoding='utf-8') + (REPO / 'gui/app.py').read_text(encoding='utf-8')
-        used = {a or b for a, b in re.findall(r"""\btr\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)")""", src)} | {t for t, _ in library.STATUS.values()}
+        used = {a or b for a, b in re.findall(r"""\btr\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)")""", src)} | {t for t, _ in (*library.STATUS.values(), *library.SHOWN)} | {t for _, t in library.SCRAPER} | {'Port', 'Games', 'Saves', 'Setup', 'Library', 'Your console and games', 'Descriptions and pictures from ScreenScraper'}
         self.assertEqual({u.replace("\\'", "'") for u in used} - set(i18n.RU), set()); fields = lambda s: set(re.findall(r'\{(\w+)\}', s))
         for en, ru in i18n.RU.items(): self.assertEqual(fields(en), fields(ru), en)
 

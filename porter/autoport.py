@@ -1,9 +1,9 @@
 # One build from the library (porter plan / build, the Library tab): the driver and the settings for the chosen device, the player's mods, the staged folder and the kept profile,
 # then the port as `porter port` runs it. The pipeline knows nothing of the library: everything goes in as its ordinary options.
-import time
+import re, time
 from pathlib import Path
 
-from porter import config, datapack, devices, drivers, library, mygames, pipeline, profiles, toolchain
+from porter import config, covers, datapack, devices, drivers, library, mygames, pipeline, profiles, scraper, toolchain
 from porter.adb import Adb, AdbError
 from porter.upstream import BuildError, say
 
@@ -54,11 +54,20 @@ def plan(game, device):
                 settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid))
 
 
-def row(game):
+def art(g):   # a wide picture of a listed game: the one its page (README.md) shows, '' without one
+    page = g.dir / 'README.md' if g else None
+    m = re.search(r'!\[[^\]]*\]\(([^)\s]+)\)', page.read_text(encoding='utf-8')) if page and page.is_file() else None
+    p = (g.dir / m[1]).resolve() if m else None
+    return str(p) if p and p.is_file() else ''
+
+
+def row(game, keys=None):
     """A game as the library lists it (porter library --json)"""
     g, ap = profiles.by_title(int(game.tid, 16)); st = mygames.state(game.tid); android = profiles.entry(g, ap).status if g else ''
+    title, cover = covers.look(game, keys); info, back, box = scraper.look(game.tid)
     status = 'blocked' if game.problem else mygames.status(android, st)
-    return dict(title_id=game.tid, name=(g.get('name', '') if g else '') or st.get('name') or game.name, status=status, android=android, tested=ap.tested if ap else '',
+    return dict(title_id=game.tid, name=(g.get('name', '') if g else '') or title or st.get('name') or game.name, status=status, android=android, tested=ap.tested if ap else '',
+                cover=cover or box, art=back or art(g), info=info,
                 reason=game.problem or (st.get('error', '') if status in ('blocked', 'failed') else ''), base=str(game.base or ''), updates=[p.name for p in game.updates],
                 dlc=[p.name for p in game.dlc], bytes=game.bytes, home=str(game.home or ''), notes=game.notes, state=st)
 

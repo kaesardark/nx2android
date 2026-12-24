@@ -1,4 +1,4 @@
-# The nx2android desktop app: five tabs over porter.
+# The nx2android desktop app: a side rail with five tabs over porter (its look: gui/theme.py).
 #   Library  the games in the player's folders, built for a device with its driver and settings (gui/library.py)
 #   Port   pick the game folder (porter inspect), options, Port (porter port --progress json): the stage list, the current stage's bar, the log; then open or install the result
 #   Setup  the tools a port needs (porter doctor), downloading the missing ones (porter tools --download), and the saved settings (porter.config): prod.keys, the NDK,
@@ -11,18 +11,20 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem,
-                               QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+                               QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStyle, QTableWidget, QTableWidgetItem,
+                               QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from porter import config
+from gui import theme
+from gui.cards import rail_icon
 from gui.common import LANGUAGES, hms, path_row, size
 from gui.i18n import tr
 from gui.library import LibraryTab
 from gui.runner import Porter, call_json
 
 MOD_SEP = ' | '   # between the Mods field's paths (a path may hold ';' or ':')
-STATUS_COLOUR = {'playable': '#2e7d32', 'wip': '#ef6c00', 'boots': '#ef6c00', 'experimental': '#ef6c00', 'ios only': '#757575'}
+STATUS_COLOUR = {'playable': theme.GREEN, 'wip': theme.AMBER, 'boots': theme.AMBER, 'experimental': theme.AMBER, 'ios only': theme.GREY}
 
 
 def with_info(field, tip):   # a field with the style's information icon after it, which shows tip on hover (the field shows it too)
@@ -149,7 +151,7 @@ class PortTab(QWidget):
         for b in (self.open_btn, self.inst_btn): bar.addWidget(b)
         v.addLayout(bar)
 
-        self.step = QLabel(''); self.prog = QProgressBar(); self.prog.setTextVisible(True); self.prog.setRange(0, 1000); self.prog.setValue(0)
+        self.step = QLabel(''); self.prog = QProgressBar(); self.prog.setTextVisible(False); self.prog.setRange(0, 1000); self.prog.setValue(0)
         v.addWidget(self.step); v.addWidget(self.prog)
         split = QSplitter(Qt.Vertical)
         self.stages = QTreeWidget(); self.stages.setHeaderLabels(['', 'Stage', 'Result', 'Time']); self.stages.setRootIsDecorated(False)
@@ -196,7 +198,7 @@ class PortTab(QWidget):
         self.info = None; self.port_btn.setEnabled(False)
         self.asked += 1; n = self.asked   # only the last folder's answer counts: a big dump's comes after that of a folder chosen later
         if not d: return
-        if not Path(d).is_dir() and not Path(d).is_file(): self.card.setText(f'<span style="color:#c62828">Not a folder or dump file: {d}</span>'); return
+        if not Path(d).is_dir() and not Path(d).is_file(): self.card.setText(f'<span style="color:{theme.RED}">Not a folder or dump file: {d}</span>'); return
         self.card.setText('Reading the game folder…')
         def got(info, code):
             if n == self.asked: self.on_inspect(info, code)
@@ -208,17 +210,17 @@ class PortTab(QWidget):
         self.info = info = None if info and info.get('error') else info
         if not info:
             message = (err or {}).get('error') or 'No game found in this folder (an NSP, XCI, NSZ or XCZ with a title ID).'
-            self.card.setText('<span style="color:#c62828">' + html.escape(message).replace('\n', '<br>') + '</span>'); return
+            self.card.setText(f'<span style="color:{theme.RED}">' + html.escape(message).replace('\n', '<br>') + '</span>'); return
         a = info.get('android') or {}
         st = a.get('status', 'ios only' if info.get('profile') else 'not supported')
-        col = STATUS_COLOUR.get(st, '#c62828')
-        rows = [(f'<b>{info["name"]}</b> &nbsp; <span style="color:#757575">{info["title_id"]}</span>' if info.get('name') else f'<b>{info["title_id"]}</b>') + ' &nbsp; '
-                f'<span style="background:{col};color:white;padding:1px 6px">&nbsp;{st}&nbsp;</span>']
+        col = STATUS_COLOUR.get(st, theme.RED)
+        rows = [(f'<b>{info["name"]}</b> &nbsp; <span style="color:{theme.MUTED}">{info["title_id"]}</span>' if info.get('name') else f'<b>{info["title_id"]}</b>') + ' &nbsp; '
+                f'<span style="background:{col};color:{theme.INK};padding:1px 6px">&nbsp;{st}&nbsp;</span>']
         files = [f'base game' ] + [f'update {u["version"]}' for u in info['updates']] + ([f'{len(info["dlc"])} DLC'] if info['dlc'] else [])
         rows.append('In the folder: ' + ', '.join(files) + (f' — packs <b>{info["pack"]}</b>' if info.get('pack') else ''))
-        if info.get('compressed'): rows.append(f'<span style="color:#757575">NSZ / XCZ ({len(info["compressed"])}): decompressed during the port into a temporary folder, deleted once extracted</span>')
+        if info.get('compressed'): rows.append(f'<span style="color:{theme.MUTED}">NSZ / XCZ ({len(info["compressed"])}): decompressed during the port into a temporary folder, deleted once extracted</span>')
         if a.get('tested'): rows.append(f'Tested: {a["tested"]}')
-        if info.get('reason'): rows.append(f'<span style="color:{"#ef6c00" if info["supported"] else "#c62828"}">{info["reason"]}</span>')
+        if info.get('reason'): rows.append(f'<span style="color:{theme.AMBER if info["supported"] else theme.RED}">{info["reason"]}</span>')
         self.card.setText('<br>'.join(rows))
         self.app_name.setPlaceholderText(info.get('name') or 'the game\'s name')
         self.package.setPlaceholderText(a.get('package') or 'the profile\'s package')
@@ -293,7 +295,7 @@ class PortTab(QWidget):
 
     def append(self, msg):
         red = msg.startswith('[RED] ')
-        self.log.appendHtml(f'<span style="color:{"#c62828" if red else "inherit"}">{msg.removeprefix("[RED] ").replace("&", "&amp;").replace("<", "&lt;").replace(chr(10), "<br>")}</span>')
+        self.log.appendHtml(f'<span style="color:{theme.RED if red else "inherit"}">{msg.removeprefix("[RED] ").replace("&", "&amp;").replace("<", "&lt;").replace(chr(10), "<br>")}</span>')
 
     def item(self, k, name):
         it = self.items.get(k)
@@ -317,7 +319,7 @@ class PortTab(QWidget):
             else: self.prog.setRange(0, 0)
         elif e == 'stage_end':
             it = self.item(ev['k'], ev['name']); ok = ev.get('ok', True)
-            it.setText(0, '✓' if ok else '✗'); it.setForeground(0, QColor('#2e7d32' if ok else '#c62828'))
+            it.setText(0, '✓' if ok else '✗'); it.setForeground(0, QColor(theme.GREEN if ok else theme.RED))
             it.setText(2, ev.get('summary', '')); it.setText(3, hms(ev.get('elapsed')))
             self.prog.setRange(0, 1000); self.prog.setValue(1000 if ok else 0)
         elif e == 'say':
@@ -365,7 +367,7 @@ class SetupTab(QWidget):
                       'Your <b>prod.keys</b> must come from your own Switch. Keys and game files never leave your computer except to your own device.')
         note.setWordWrap(True); note.setTextFormat(Qt.RichText); gl.addWidget(note)
         dl = QHBoxLayout(); self.dl_btn = QPushButton('Download missing tools'); self.dl_btn.clicked.connect(self.download)
-        self.dl_step = QLabel(''); self.dl_prog = QProgressBar(); self.dl_prog.setRange(0, 1000); self.dl_prog.setVisible(False)
+        self.dl_step = QLabel(''); self.dl_prog = QProgressBar(); self.dl_prog.setTextVisible(False); self.dl_prog.setRange(0, 1000); self.dl_prog.setVisible(False)
         dl.addWidget(self.dl_btn); dl.addWidget(self.dl_step, 1); dl.addWidget(self.dl_prog, 1); gl.addLayout(dl)
         self.fetch = Porter(self); self.fetch.event.connect(self.on_fetch); self.fetch.finished.connect(self.fetched)
         v.addWidget(g)
@@ -433,7 +435,7 @@ class SetupTab(QWidget):
             for r in rows or []:
                 i = self.table.rowCount(); self.table.insertRow(i)
                 mark = QTableWidgetItem('✓' if r['ok'] else ('✗' if r['required'] else '–'))
-                mark.setForeground(QColor('#2e7d32' if r['ok'] else '#c62828' if r['required'] else '#ef6c00'))
+                mark.setForeground(QColor(theme.GREEN if r['ok'] else theme.RED if r['required'] else theme.AMBER))
                 self.table.setItem(i, 0, mark); self.table.setItem(i, 1, QTableWidgetItem(r['name']))
                 self.table.setItem(i, 2, QTableWidgetItem(r['detail'] + (f'  →  {r["fix"]}' if r['fix'] and not r['ok'] else '')))
             self.table.resizeRowsToContents()
@@ -458,7 +460,7 @@ class GamesTab(QWidget):
         rows = sorted(rows or [], key=lambda r: r['name'].lower())
         self.table.setSortingEnabled(False); self.table.setRowCount(len(rows))
         for i, r in enumerate(rows):
-            st = QTableWidgetItem(r['status']); st.setForeground(QColor(STATUS_COLOUR.get(r['status'], '#000')))
+            st = QTableWidgetItem(r['status']); st.setForeground(QColor(STATUS_COLOUR.get(r['status'], theme.TEXT)))
             for j, it in enumerate((st, QTableWidgetItem(r['name']), QTableWidgetItem(r['id']), QTableWidgetItem(r['tested']))): self.table.setItem(i, j, it)
         self.table.setSortingEnabled(True)
 
@@ -557,11 +559,16 @@ class SavesTab(QWidget):
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('nx2android'); self.resize(1100, 820)
-        self.tabs = QTabWidget()
+        self.setWindowTitle('nx2android'); self.setMinimumSize(1080, 620); room = self.screen().availableGeometry(); self.resize(min(1280, room.width()), min(860, room.height() - 40))
+        self.tabs = QStackedWidget(); self.rail = QFrame(); self.rail.setObjectName('rail'); self.rail.setFixedWidth(92); side = QVBoxLayout(self.rail); side.setContentsMargins(0, 10, 0, 10); side.setSpacing(2); self.picks = QButtonGroup(self)
         self.library = LibraryTab(self); self.port = PortTab(self); self.setup = SetupTab(self); self.games = GamesTab(); self.saves = SavesTab()
-        for tab, name in ((self.library, tr('Library')), (self.port, 'Port'), (self.setup, 'Setup'), (self.games, 'Games'), (self.saves, 'Saves')): self.tabs.addTab(tab, name)
-        self.setCentralWidget(self.tabs)
+        for i, (tab, name, kind) in enumerate(((self.library, 'Library', 'library'), (self.port, 'Port', 'port'), (self.games, 'Games', 'games'), (self.saves, 'Saves', 'saves'), (self.setup, 'Setup', 'setup'))):
+            self.tabs.addWidget(tab); b = QToolButton(); b.setText(tr(name)); b.setIcon(rail_icon(kind)); b.setIconSize(QSize(24, 24)); b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); b.setCheckable(True); b.setFocusPolicy(Qt.TabFocus)
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); b.clicked.connect(lambda _=False, n=i: self.tabs.setCurrentIndex(n)); self.picks.addButton(b, i)
+            if kind == 'setup': side.addStretch(1)
+            side.addWidget(b)
+        self.tabs.currentChanged.connect(lambda i: self.picks.button(i).setChecked(True)); self.picks.button(0).setChecked(True)
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(0); h.addWidget(self.rail); h.addWidget(self.tabs, 1); self.setCentralWidget(w)
 
     def set_ready(self, rows):   # Setup's check of the tools: the library, where the app opens, says what is missing
         self.library.set_missing([r['name'] for r in rows or [] if r['required'] and not r['ok']])
@@ -572,7 +579,7 @@ class Window(QMainWindow):
 
 
 def main(argv):
-    app = QApplication(argv); app.setApplicationName('nx2android'); app.setStyle('Fusion')
+    app = QApplication(argv); app.setApplicationName('nx2android'); theme.apply(app)
     app.setWindowIcon(QIcon(str(Path(__file__).parent / 'icon.png')))   # docs/images/icon.svg, rendered by devtools/make_app_icon.py
     w = Window(); w.show()
     return app.exec()

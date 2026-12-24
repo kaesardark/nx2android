@@ -45,17 +45,19 @@ A few antivirus engines may flag `nx2android.exe` (on VirusTotal, 3 of 69 flagge
 
 ## 3. Library tab
 
-The app opens here. It speaks Russian on a Russian system, English otherwise.
+The app opens here: your games as a wall of covers, and the chosen one's page beside it. It speaks Russian on a Russian system, English otherwise.
 
-1. Once: choose your **prod.keys**, the folders that hold your games, and, if you have it, your console's firmware folder. Subfolders are read too, so updates, DLC and translations can lie in folders of their own inside the game's folder.
+1. Once, in **Settings**: choose your **prod.keys**, the folders that hold your games, and, if you have it, your console's firmware folder. Subfolders are read too, so updates, DLC and translations can lie in folders of their own inside the game's folder.
 2. **Build for**: choose your device, or **The connected device**.
-3. Choose a game. The right side shows its status, the driver the build will use and why, and the translations and mods found in the game's folder. Tick the ones you want; updates and DLC always go in.
+3. Choose a game (search, a filter and the cover size are above and below the covers). Its page shows its status, the driver the build will use and why, and the translations and mods found in the game's folder. Tick the ones you want; updates and DLC always go in.
 4. Click **Build**, or **Try** for a game nx2android has no profile for. The app installs it and starts it on the device.
 5. Say how it runs. A game that works, or works with problems, keeps its profile in your nx2android folder, also after an app update. For one that does not, **Save report…** makes a `.zip` with the logs and the profile, without keys or game files.
 
 Builds go in the folder `_nx2android` inside your games folder. The game files there are hard links, which take no space; that needs an NTFS drive. On an exFAT drive each game must have a folder of its own.
 
 A game that is 32-bit or draws with Vulkan cannot run, whatever the settings: the list says so after the first try.
+
+Names and covers come from your own dumps. Descriptions, genres and background pictures can come from [ScreenScraper](https://www.screenscraper.fr): it answers an app only with a developer ID and password, which you ask for on its forum and enter in **Settings**; your own login there is optional and raises the daily limit. The app sends the games' names and these logins, nothing else, once per game. The passwords are kept as plain text in your nx2android folder.
 
 The **Port** tab does the same for one folder, with every option.
 

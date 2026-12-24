@@ -14,7 +14,7 @@ for m in sorted(sys.stdlib_module_names - NOT_STDLIB):
 datas, binaries = [], []
 for pkg in ('capstone', 'lz4', 'PIL', 'yaml', 'fontTools', 'Crypto') + (('backports.zstd',) if sys.version_info < (3, 14) else ()):
     d, b, h = collect_all(pkg); datas += d; binaries += b; hidden += h
-datas.append((str(ROOT / 'gui/icon.png'), 'gui'))   # the window icon
+datas += [(str(p), 'gui') for p in sorted((ROOT / 'gui').glob('*.png'))]   # the window icon and the controls' marks
 
 a = Analysis([str(ROOT / 'packaging/nx2android.py')], pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hidden,
              excludes=sorted(NOT_STDLIB - {'test'}), noarchive=False)

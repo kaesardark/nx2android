@@ -1,96 +1,123 @@
-# The Library tab: the games in the player's folders (porter library), what a build for the chosen device would use (porter plan), the build itself (porter build), and how it went
-# (porter verdict, porter report). All of it runs in porter; this file asks and shows.
+# The Library tab, where the app opens: the games in the player's folders as a wall of covers (porter library), the chosen one's page with what a build for the device would use
+# (porter plan), the build itself (porter build), and how it went (porter verdict, porter report). What ScreenScraper knows of the games comes one by one (porter info).
+# All of it runs in porter; this file asks and shows.
 import html, os, time
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QColor, QDesktopServices, QFont
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
-                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtGui import QDesktopServices, QFont
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSlider, QSplitter, QStackedWidget, QVBoxLayout, QWidget)
 
 from porter import config
+from gui import theme
+from gui.cards import GAME, Covers, Hero
 from gui.common import LANGUAGES, hms, path_row, size
-from gui.i18n import tr
+from gui.i18n import language, tr
 from gui.runner import Porter, call_json
 
-STATUS = {'ready': ('playable', '#2e7d32'), 'mine': ('works for you', '#2e7d32'), 'partial': ('partly works', '#b85c00'), 'try': ('can be tried', '#1565c0'),
-          'failed': ('last try failed', '#c62828'), 'blocked': ('will not run', '#757575')}
+STATUS = {'ready': ('playable', theme.GREEN), 'mine': ('works for you', theme.GREEN), 'partial': ('partly works', theme.AMBER), 'try': ('can be tried', theme.BLUE),
+          'failed': ('last try failed', theme.RED), 'blocked': ('will not run', theme.GREY)}
 ORDER = list(STATUS)
-RED = '#c62828'
+SHOWN = (('All games', ORDER), ('Ready to build', ['ready', 'mine', 'partial']), ('Not tried or failed', ['try', 'failed']), ('Will not run', ['blocked']))
+RED = theme.RED
+SCRAPER = (('ss_dev', 'Developer ID'), ('ss_dev_password', 'Developer password'), ('ss_user', 'Your login'), ('ss_password', 'Your password'))
+SHORT = 330   # characters of a description before "Show all"
+
+
+def in_language(d): return next((d[k] for k in (language(), 'en') if d.get(k)), next(iter(d.values()), None)) if d else None
+
+
+def muted(label): label.setObjectName('muted'); label.setWordWrap(True); return label
 
 
 class LibraryTab(QWidget):
     def __init__(self, win):
         super().__init__()
         self.win, self.rows, self.game, self.plan, self.result, self.asked, self.scans, self.missing, self.error, self.building = win, [], None, None, None, 0, 0, [], '', ''
-        self.t0, self.cancelled, self.last_red = 0, False, ''
+        self.t0, self.cancelled, self.last_red, self.todo, self.fetching, self.whole = 0, False, '', [], False, False
         self.porter = Porter(self); self.porter.event.connect(self.on_event); self.porter.finished.connect(self.on_finished)
-        v = QVBoxLayout(self); v.addWidget(self._settings()); v.addLayout(self._bar())
-        self.note = QLabel(''); self.note.setWordWrap(True); self.note.setTextFormat(Qt.PlainText); v.addWidget(self.note)
-        split = QSplitter(Qt.Horizontal); split.addWidget(self._table()); split.addWidget(self._details()); split.setStretchFactor(0, 3); split.setStretchFactor(1, 2); split.setSizes([620, 460])
-        v.addWidget(split, 1)
-        self.step = QLabel(''); self.step.setWordWrap(True); self.prog = QProgressBar(); self.prog.setRange(0, 1000); self.prog.setVisible(False)
-        self.log_btn = QPushButton(tr('Log')); self.log_btn.setCheckable(True)
-        row = QHBoxLayout(); row.addWidget(self.step, 1); row.addWidget(self.prog, 1); row.addWidget(self.log_btn); v.addLayout(row)
+        v = QVBoxLayout(self); v.setContentsMargins(18, 14, 14, 12); v.setSpacing(10); v.addLayout(self._bar())
+        split = QSplitter(Qt.Horizontal); split.setHandleWidth(14); split.setChildrenCollapsible(False); split.addWidget(self._grid()); split.addWidget(self._page()); split.setStretchFactor(0, 1); split.setStretchFactor(1, 0)
+        split.setSizes([740, 400]); self.body = QStackedWidget(); self.body.addWidget(split); self.body.addWidget(self._settings()); v.addWidget(self.body, 1); v.addWidget(self._strip())
         self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setFont(QFont('Consolas' if os.name == 'nt' else 'monospace', 9)); self.log.setMaximumBlockCount(20000)
         self.log.setMaximumHeight(170); self.log.setVisible(False); self.log_btn.toggled.connect(self.log.setVisible); v.addWidget(self.log)
         self.load_settings(); self.show_game(None); self.load_targets(); self.scan()
 
     # ---- the parts of the tab ----
-    def _settings(self):
-        self.box = QGroupBox(tr('Settings (once)')); f = QFormLayout(self.box); self.edits = {}
-        for key, label, hint in (('keys', 'prod.keys of your console', ''), ('firmware', 'Firmware folder (.nca)', 'optional: only some games read it')):
-            e = self.edits[key] = QLineEdit(); e.setPlaceholderText(tr(hint) if hint else ''); e.editingFinished.connect(lambda k=key: self.save_path(k))
-            w = path_row(e, lambda _=False, k=key: self.pick(k)); w.findChild(QPushButton).setText(tr('Browse…')); f.addRow(tr(label), w)
-        self.roots = QListWidget(); self.roots.setMaximumHeight(64); add, rem = QPushButton(tr('Add…')), QPushButton(tr('Remove'))
-        add.clicked.connect(self.add_root); rem.clicked.connect(self.remove_root)
-        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); b = QVBoxLayout(); b.addWidget(add); b.addWidget(rem); b.addStretch(1); h.addWidget(self.roots, 1); h.addLayout(b)
-        f.addRow(tr('Game folders'), w)
-        self.need = QLabel(''); self.need.setWordWrap(True); self.tools_btn = QPushButton(tr('Download tools')); self.tools_btn.clicked.connect(self.get_tools)
-        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.addWidget(self.need, 1); h.addWidget(self.tools_btn); f.addRow('', w)
-        return self.box
-
     def _bar(self):
-        self.target = QComboBox(); self.target.setMinimumWidth(300); self.target.activated.connect(self.target_chosen)
-        self.search = QLineEdit(); self.search.setPlaceholderText(tr('Search')); self.search.setClearButtonEnabled(True); self.search.textChanged.connect(self.filter)
+        self.search = QLineEdit(); self.search.setPlaceholderText(tr('Search')); self.search.setClearButtonEnabled(True); self.search.setMinimumWidth(150); self.search.setMaximumWidth(300); self.search.textChanged.connect(self.filter)
+        self.shown = QComboBox(); [self.shown.addItem(tr(t), st) for t, st in SHOWN]; self.shown.currentIndexChanged.connect(self.filter)
+        self.target = QComboBox(); self.target.setSizeAdjustPolicy(QComboBox.AdjustToContents); self.target.setMinimumWidth(150); self.target.activated.connect(self.target_chosen)
         self.refresh_btn = QPushButton(tr('Refresh')); self.refresh_btn.clicked.connect(self.refresh)
-        self.set_btn = QPushButton(tr('Settings…')); self.set_btn.setCheckable(True); self.set_btn.toggled.connect(self.box.setVisible)
-        h = QHBoxLayout(); h.addWidget(QLabel(tr('Build for:'))); h.addWidget(self.target); h.addWidget(self.search, 1); h.addWidget(self.refresh_btn); h.addWidget(self.set_btn)
+        self.set_btn = QPushButton(tr('Settings')); self.set_btn.setCheckable(True); self.set_btn.toggled.connect(lambda on: self.body.setCurrentIndex(int(on)))
+        h = QHBoxLayout(); h.setSpacing(8); h.addWidget(self.search, 2); h.addWidget(self.shown); h.addStretch(1); h.addWidget(QLabel(tr('Build for:'))); h.addWidget(self.target); h.addWidget(self.refresh_btn); h.addWidget(self.set_btn)
         return h
 
-    def _table(self):
-        t = self.table = QTableWidget(0, 4); t.setHorizontalHeaderLabels([tr('Status'), tr('Game'), tr('Contents'), tr('Size')]); t.verticalHeader().setVisible(False)
-        t.setEditTriggers(QTableWidget.NoEditTriggers); t.setSelectionBehavior(QTableWidget.SelectRows); t.setSelectionMode(QTableWidget.SingleSelection); t.setShowGrid(False)
-        t.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel); hh = t.horizontalHeader(); hh.setHighlightSections(False)
-        for i in range(4): hh.setSectionResizeMode(i, QHeaderView.Stretch if i == 1 else QHeaderView.ResizeToContents)
-        t.itemSelectionChanged.connect(self.selected)
-        return t
+    def _grid(self):
+        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0)
+        g = self.grid = QListWidget(); g.setObjectName('games'); g.setViewMode(QListWidget.IconMode); g.setResizeMode(QListWidget.Adjust); g.setMovement(QListWidget.Static); g.setUniformItemSizes(True)
+        g.setSelectionMode(QAbstractItemView.SingleSelection); g.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel); g.setMouseTracking(True); g.setMinimumWidth(230); g.setAccessibleName(tr('Library'))
+        self.covers = Covers(g, {k: (tr(t), c) for k, (t, c) in STATUS.items()}); g.setItemDelegate(self.covers); g.itemSelectionChanged.connect(self.selected); g.itemDoubleClicked.connect(lambda _: self.go.setFocus()); v.addWidget(g, 1)
+        self.note = muted(QLabel('')); self.note.setTextFormat(Qt.PlainText); self.zoom = QSlider(Qt.Horizontal); self.zoom.setRange(112, 232); self.zoom.setValue(self.covers.side); self.zoom.setFixedWidth(120)
+        self.zoom.setToolTip(tr('Cover size')); self.zoom.setAccessibleName(tr('Cover size')); self.zoom.valueChanged.connect(self.resize_covers)
+        h = QHBoxLayout(); h.addWidget(self.note, 1); h.addWidget(self.zoom, 0, Qt.AlignTop); v.addLayout(h); return w
 
-    def _details(self):
-        inner = QWidget(); v = QVBoxLayout(inner)
-        self.title = QLabel(''); self.title.setWordWrap(True); f = self.title.font(); f.setPointSize(f.pointSize() + 3); f.setBold(True); self.title.setFont(f); v.addWidget(self.title)
+    def resize_covers(self, side): self.covers.set_side(side); self.grid.doItemsLayout()
+
+    def _page(self):
+        self.page = QFrame(); self.page.setObjectName('page'); self.page.setMinimumWidth(390); self.page.setMaximumWidth(560); outer = QVBoxLayout(self.page); outer.setContentsMargins(0, 0, 0, 6); outer.setSpacing(0)
+        inner = QWidget(); inner.setObjectName('pageBody'); body = QVBoxLayout(inner); body.setContentsMargins(0, 0, 0, 0); self.hero = Hero(); body.addWidget(self.hero); v = QVBoxLayout(); v.setContentsMargins(20, 6, 20, 14); v.setSpacing(12); body.addLayout(v)
         self.about = QLabel(''); self.about.setWordWrap(True); self.about.setTextFormat(Qt.RichText); self.about.setTextInteractionFlags(Qt.TextSelectableByMouse); v.addWidget(self.about)
-        self.opts = QWidget(); o = QVBoxLayout(self.opts); o.setContentsMargins(0, 0, 0, 0)
-        form = QFormLayout(); self.driver, self.language, self.mode = QComboBox(), QComboBox(), QComboBox()
+        h = QHBoxLayout(); self.go = QPushButton(tr('Build')); self.go.clicked.connect(self.build)
+        self.stop = QPushButton(tr('Cancel')); self.stop.clicked.connect(self.cancel); self.open = QPushButton(tr('Open folder')); self.open.clicked.connect(self.open_out)
+        h.addWidget(self.go, 1); h.addWidget(self.stop); h.addWidget(self.open); v.addLayout(h)
+        self.ask = QGroupBox(tr('How does it run?')); h = QHBoxLayout(self.ask); h.setContentsMargins(0, 6, 0, 0); self.verdicts = {}
+        for text, val in (('Works', 'works'), ('Has problems', 'issues'), ('Does not start', 'fails')):
+            b = self.verdicts[val] = QPushButton(tr(text)); b.setCheckable(True); b.clicked.connect(lambda _=False, x=val: self.verdict(x)); h.addWidget(b)
+        v.addWidget(self.ask)
+        def prose(): l = QLabel(''); l.setWordWrap(True); l.setTextFormat(Qt.RichText); l.setTextInteractionFlags(Qt.TextBrowserInteraction); v.addWidget(l); return l
+        self.story = prose(); self.story.linkActivated.connect(self.show_whole)
+        self.opts = QWidget(); o = QVBoxLayout(self.opts); o.setContentsMargins(0, 0, 0, 0); o.setSpacing(10)
+        form = QFormLayout(); form.setSpacing(8); self.driver, self.language, self.mode = QComboBox(), QComboBox(), QComboBox()
         for c in (self.driver, self.language, self.mode): c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); c.setMinimumContentsLength(12)
         self.driver.currentIndexChanged.connect(lambda _: self.why_driver())
         for code, name in LANGUAGES: self.language.addItem(name, code)
         for text, val in (('As recommended', ''), ('Docked (1080p)', 'docked'), ('Handheld (720p, faster)', 'handheld')): self.mode.addItem(tr(text), val)
-        self.why = QLabel(''); self.why.setWordWrap(True); self.why.setStyleSheet('color: palette(placeholder-text)')
-        form.addRow(tr('Driver'), self.driver); form.addRow('', self.why); form.addRow(tr('Game language'), self.language); form.addRow(tr('Mode'), self.mode); o.addLayout(form)
-        self.mods_box = QGroupBox(tr('Translations and mods')); self.mods_lay = QVBoxLayout(self.mods_box); o.addWidget(self.mods_box); self.mods = []
+        self.why = muted(QLabel(''))
+        form.addRow(tr('Driver'), self.driver); form.addRow(self.why); form.addRow(tr('Game language'), self.language); form.addRow(tr('Mode'), self.mode); o.addLayout(form)
+        self.mods_box = QGroupBox(tr('Translations and mods')); self.mods_lay = QVBoxLayout(self.mods_box); self.mods_lay.setContentsMargins(0, 4, 0, 0); o.addWidget(self.mods_box); self.mods = []
         self.install = QCheckBox(tr('Install and start on the device')); self.install.setChecked(True); self.install.toggled.connect(lambda _: self.buttons()); o.addWidget(self.install)
-        self.replace = QCheckBox(tr('Replace an app signed with another key (deletes its saves)')); o.addWidget(self.replace); v.addWidget(self.opts)
-        h = QHBoxLayout(); self.go = QPushButton(tr('Build')); self.go.setMinimumHeight(36); f = self.go.font(); f.setBold(True); self.go.setFont(f); self.go.clicked.connect(self.build)
-        self.stop = QPushButton(tr('Cancel')); self.stop.clicked.connect(self.cancel); self.open = QPushButton(tr('Open folder')); self.open.clicked.connect(self.open_out)
-        h.addWidget(self.go, 1); h.addWidget(self.stop); h.addWidget(self.open); v.addLayout(h)
-        self.ask = QGroupBox(tr('How does it run?')); h = QHBoxLayout(self.ask); self.verdicts = {}
-        for text, val in (('Works', 'works'), ('Has problems', 'issues'), ('Does not start', 'fails')):
-            b = self.verdicts[val] = QPushButton(tr(text)); b.setCheckable(True); b.clicked.connect(lambda _=False, x=val: self.verdict(x)); h.addWidget(b)
-        v.addWidget(self.ask)
+        self.replace = QCheckBox(tr('Replace an app signed with another key')); self.replace.setToolTip(tr('Deletes its saves.')); o.addWidget(self.replace); v.addWidget(self.opts)
+        self.facts = prose()
         self.rep = QPushButton(tr('Save report…')); self.rep.clicked.connect(self.report); v.addWidget(self.rep, 0, Qt.AlignLeft); v.addStretch(1)
-        s = QScrollArea(); s.setWidgetResizable(True); s.setWidget(inner); s.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); s.setMinimumWidth(380)
-        return s
+        s = QScrollArea(); s.setWidgetResizable(True); s.setWidget(inner); s.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); outer.addWidget(s); return self.page
+
+    def _strip(self):   # what runs, or how it ended; hidden until there is something to say
+        self.strip = QFrame(); self.strip.setObjectName('strip'); h = QHBoxLayout(self.strip); h.setContentsMargins(14, 7, 8, 7); self.step = QLabel(''); self.step.setWordWrap(True); self.step.setTextFormat(Qt.PlainText)
+        self.prog = QProgressBar(); self.prog.setRange(0, 1000); self.prog.setTextVisible(False); self.prog.setVisible(False); self.log_btn = QPushButton(tr('Log')); self.log_btn.setCheckable(True)
+        h.addWidget(self.step, 2); h.addWidget(self.prog, 1); h.addWidget(self.log_btn); self.strip.setVisible(False); return self.strip
+
+    def tell(self, text): self.step.setText(text); self.strip.setVisible(True)
+
+    def _settings(self):
+        self.box = QFrame(); self.box.setObjectName('start'); self.box.setMaximumWidth(780); v = QVBoxLayout(self.box); v.setContentsMargins(28, 22, 28, 22); v.setSpacing(12); self.edits = {}
+        head = lambda t: (l := QLabel(tr(t)), f := l.font(), f.setPixelSize(19), f.setWeight(QFont.DemiBold), l.setFont(f), v.addWidget(l))
+        def form(): f = QFormLayout(); f.setSpacing(9); f.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow); v.addLayout(f); return f
+        head('Your console and games'); f = form()
+        for key, label, hint in (('keys', 'prod.keys of your console', ''), ('firmware', 'Firmware folder (.nca)', 'optional: only some games read it')):
+            e = self.edits[key] = QLineEdit(); e.setPlaceholderText(tr(hint) if hint else ''); e.editingFinished.connect(lambda k=key: self.save_path(k))
+            w = path_row(e, lambda _=False, k=key: self.pick(k)); w.findChild(QPushButton).setText(tr('Browse…')); f.addRow(tr(label), w)
+        self.roots = QListWidget(); self.roots.setFixedHeight(84); add, rem = QPushButton(tr('Add…')), QPushButton(tr('Remove')); add.clicked.connect(self.add_root); rem.clicked.connect(self.remove_root)
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); b = QVBoxLayout(); b.addWidget(add); b.addWidget(rem); b.addStretch(1); h.addWidget(self.roots, 1); h.addLayout(b); f.addRow(tr('Game folders'), w)
+        self.need = muted(QLabel('')); self.tools_btn = QPushButton(tr('Download tools')); self.tools_btn.clicked.connect(self.get_tools); h = QHBoxLayout(); h.addWidget(self.need, 1); h.addWidget(self.tools_btn); v.addLayout(h)
+        v.addSpacing(10); head('Descriptions and pictures from ScreenScraper')
+        t = muted(QLabel(tr("Optional. ScreenScraper answers an app only with a developer ID, which you ask for on its forum: {link}. Your own login raises the daily limit. Only the games' names and these logins are sent.",
+                            link=f'<a style="color:{theme.BLUE}" href="https://www.screenscraper.fr/webapi2.php">screenscraper.fr</a>'))); t.setTextFormat(Qt.RichText); t.setOpenExternalLinks(True); v.addWidget(t); f = form()
+        for key, label in SCRAPER:
+            e = self.edits[key] = QLineEdit(); e.setEchoMode(QLineEdit.Password if 'password' in key else QLineEdit.Normal); e.editingFinished.connect(lambda k=key: self.save_login(k)); f.addRow(tr(label), e)
+        w = QWidget(); h = QHBoxLayout(w); h.addStretch(1); h.addWidget(self.box, 20); h.addStretch(1); w2 = QWidget(); o = QVBoxLayout(w2); o.setContentsMargins(0, 0, 0, 0); o.addWidget(w); o.addStretch(1)
+        s = QScrollArea(); s.setWidgetResizable(True); s.setWidget(w2); w2.setAutoFillBackground(False); s.viewport().setAutoFillBackground(False); return s
 
     # ---- settings ----
     def load_settings(self):
@@ -104,6 +131,10 @@ class LibraryTab(QWidget):
         if v == config.load()[key]: return
         config.set_value(key, v); self.show_need(); self.scan()
         if self.win: self.win.setup.load()
+
+    def save_login(self, key):
+        v = self.edits[key].text().strip()
+        if v != config.load()[key]: config.set_value(key, v); self.ask_info()
 
     def pick(self, key):
         e = self.edits[key]; at = e.text() or str(Path.home())
@@ -125,8 +156,8 @@ class LibraryTab(QWidget):
     def show_need(self, first=False):
         c = config.load(); need = ([] if c['keys'] else ['prod.keys']) + ([] if config.game_roots(c) else [tr('Game folders').lower()]) + self.missing
         self.need.setText(tr('Still missing: {what}.', what=', '.join(need)) if need else tr('Keys, firmware and games stay on this computer.'))
-        self.need.setStyleSheet(f'color: {RED}' if need else ''); self.tools_btn.setVisible(bool(self.missing))
-        if need or first: self.set_btn.setChecked(bool(need)); self.box.setVisible(bool(need))
+        self.need.setStyleSheet(f'color: {theme.AMBER}' if need else ''); self.tools_btn.setVisible(bool(self.missing)); self.go.setToolTip(self.need.text() if need else '')
+        if need or first: self.set_btn.setChecked(bool(need))
 
     def get_tools(self, _=False): self.win.tabs.setCurrentWidget(self.win.setup); self.win.setup.download()   # it asks first, with the licenses
 
@@ -134,7 +165,7 @@ class LibraryTab(QWidget):
     def load_targets(self):
         def got(rows, code):
             self.target.clear(); self.target.addItem(tr('The connected device'), 'connected')
-            for d in rows if isinstance(rows, list) else []: self.target.addItem(f'{d["name"]} · {d["gpu"]}', d['id'])
+            for d in rows if isinstance(rows, list) else []: self.target.addItem(f'{d["name"]} ({d["gpu"]})', d['id'])
             want = config.load()['target'] or 'connected'
             if self.target.findData(want) < 0: self.target.addItem(want, want)   # a GPU set with porter config target
             self.target.setCurrentIndex(self.target.findData(want)); self.ask_plan()
@@ -147,7 +178,7 @@ class LibraryTab(QWidget):
     # ---- the games ----
     def scan(self):
         self.scans += 1; n = self.scans
-        if not config.game_roots(): self.rows = []; self.fill(); self.note.setText(tr('Add a folder with your games in the settings above.')); return
+        if not config.game_roots(): self.rows = []; self.fill(); self.note.setText(tr('Add a folder with your games in Settings.')); return
         self.note.setText(tr('reading the game folders…'))
         def got(o, code):
             if n != self.scans: return   # the folders changed meanwhile
@@ -155,34 +186,59 @@ class LibraryTab(QWidget):
             self.rows = sorted(o['games'], key=lambda g: (ORDER.index(g['status']), g['name'].casefold())); self.fill()
             lines = [tr('{n} games', n=len(self.rows)) if self.rows else tr('No games found in these folders.')] + [tr('not a folder: {path}', path=r['path']) for r in o['roots'] if not r['found']]
             if u := o['unknown']: lines.append(tr('no title ID in {n} files (are the keys set?): {names}', n=len(u), names=', '.join(Path(p).name for p in u[:3]) + (' …' if len(u) > 3 else '')))
-            self.note.setText('\n'.join(lines))
+            self.note.setText('\n'.join(lines)); self.ask_info()
         call_json(self, ['library', '--json'], got)
 
     def fill(self):
-        keep = self.game['title_id'] if self.game else ''
-        self.table.blockSignals(True); self.table.clearSelection(); self.table.setRowCount(len(self.rows)); at = -1
+        keep = self.game['title_id'] if self.game else ''; self.grid.blockSignals(True); self.grid.clear(); at = 0
         for i, g in enumerate(self.rows):
-            text, colour = STATUS[g['status']]; ups, dlc = len(g['updates']), len(g['dlc'])
-            parts = [tr('base game')] * bool(g['base']) + ([tr('update') if ups == 1 else tr('{n} updates', n=ups)] if ups else []) + ([tr('{n} DLC', n=dlc)] if dlc else [])
-            for j, s in enumerate((tr(text), g['name'], ' + '.join(parts), size(g['bytes']))):
-                it = QTableWidgetItem(s); it.setToolTip(g['title_id'] if j == 1 else s)
-                if j == 0: it.setForeground(QColor(colour))
-                if j == 3: it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                self.table.setItem(i, j, it)
+            it = QListWidgetItem(g['name']); it.setData(GAME, g); it.setData(Qt.AccessibleTextRole, f'{g["name"]}, {tr(STATUS[g["status"]][0])}'); it.setToolTip(html.escape(g['name'])); self.grid.addItem(it)
             if g['title_id'] == keep: at = i
-        if at >= 0: self.table.selectRow(at)
-        self.table.blockSignals(False); self.filter(); self.show_game(self.rows[at] if at >= 0 else None)
+        if self.rows: self.grid.setCurrentRow(at)
+        self.grid.blockSignals(False); self.filter(); self.show_game(self.rows[at] if self.rows else None)
 
-    def filter(self, _=''):
-        q = self.search.text().strip().casefold()
-        for i, g in enumerate(self.rows): self.table.setRowHidden(i, bool(q) and q not in g['name'].casefold() and q not in g['title_id'].casefold())
+    def filter(self, _=None):
+        q, st = self.search.text().strip().casefold(), self.shown.currentData()
+        for i, g in enumerate(self.rows): self.grid.item(i).setHidden(g['status'] not in st or bool(q) and q not in g['name'].casefold() and q not in g['title_id'].casefold())
 
     def selected(self):
-        i = self.table.currentRow(); self.show_game(self.rows[i] if self.table.selectedItems() and 0 <= i < len(self.rows) else None)
+        i = self.grid.currentRow()
+        if self.grid.selectedItems() and 0 <= i < len(self.rows): self.show_game(self.rows[i])
 
+    # ---- what ScreenScraper knows ----
+    def ask_info(self):   # the games never asked for, one request at a time
+        c = config.load(); self.todo = [g['title_id'] for g in self.rows if g.get('info') is None] if c['ss_dev'] and c['ss_dev_password'] else []; self.next_info()
+
+    def next_info(self):
+        if self.fetching or not self.todo: return
+        self.fetching, tid = True, self.todo.pop(0)
+        def got(o, code):
+            self.fetching = False
+            if not o or 'error' in o: self.todo = []; self.tell((o or {}).get('error', 'porter info failed')); return   # a refusal or a spent allowance: the next game would get the same
+            i = next((i for i, g in enumerate(self.rows) if g['title_id'] == tid), -1)
+            if i >= 0:
+                self.rows[i] = o; self.grid.item(i).setData(GAME, o)
+                if self.game and self.game['title_id'] == tid: self.show_game(o)
+            self.next_info()
+        call_json(self, ['info', tid, '--json'], got)
+
+    def show_whole(self, _=''): self.whole = True; self.story.setText(self.story_of(self.game))
+
+    def story_of(self, g):   # the description in the player's language, else in English
+        text = in_language((g.get('info') or {}).get('text')) or ''; e = html.escape; cut = len(text) > SHORT + 80 and not self.whole
+        return '<p style="line-height:135%; margin:0">' + e(text[:SHORT].rsplit(' ', 1)[0] + '… ' if cut else text).replace('\n', '<br>') + (f'<a style="color:{theme.BLUE}" href="#">{tr("Show all")}</a>' if cut else '') + '</p>' if text else ''
+
+    def facts_of(self, g):
+        info, e = g.get('info') or {}, html.escape; ups, dlc = len(g['updates']), len(g['dlc']); have = [tr('base game')] * bool(g['base']) + ([tr('update') if ups == 1 else tr('{n} updates', n=ups)] if ups else []) + ([tr('{n} DLC', n=dlc)] if dlc else [])
+        rows = ((tr('Genre'), ', '.join(in_language(info.get('genres')) or [])), (tr('Developer'), info.get('developer')), (tr('Publisher'), info.get('publisher')), (tr('Released'), (info.get('released') or '')[:4]), (tr('Players'), info.get('players')),
+                (tr('Rating'), f'{info["rating"]} / 20' if info.get('rating') else ''), (tr('Contents'), ', '.join(have)), (tr('Size'), size(g['bytes'])), ('Title ID', g['title_id']))
+        return '<table cellspacing="0" cellpadding="3">' + ''.join(f'<tr><td style="color:{theme.MUTED}; padding-right:14px">{e(k)}</td><td>{e(v)}</td></tr>' for k, v in rows if v) + '</table>' + (f'<p style="color:{theme.MUTED}">{tr("Description and picture: ScreenScraper")}</p>' if info else '')
+
+    # ---- the game's page ----
     def show_game(self, g):
-        same = bool(g and self.game and g['title_id'] == self.game['title_id']); self.game = g; self.title.setText(g['name'] if g else tr('Choose a game.'))
-        self.about.setText('<br>'.join(self.describe(g)) if g else ''); self.opts.setVisible(bool(g) and bool(g['base']))
+        same = bool(g and self.game and g['title_id'] == self.game['title_id']); self.game = g; self.page.setVisible(bool(g)); self.hero.show_game(g); self.go.setStyleSheet(theme.button(self.hero.accent))
+        if not same: self.whole = False
+        self.about.setText('<br>'.join(self.describe(g)) if g else ''); self.facts.setText(self.facts_of(g) if g else ''); story = self.story_of(g) if g else ''; self.story.setText(story); self.story.setVisible(bool(story)); self.opts.setVisible(bool(g) and bool(g['base']))
         st = (g or {}).get('state', {}); self.ask.setVisible(bool(st.get('package')) and not st.get('error')); self.rep.setVisible(bool(st.get('built_at')))
         for v, b in self.verdicts.items(): b.setChecked(st.get('verdict') == v)
         if not same: self.plan = None; self.show_mods([]); self.driver.clear(); self.why.setText(''); self.mode.setCurrentIndex(0); self.ask_plan()
@@ -190,7 +246,7 @@ class LibraryTab(QWidget):
 
     def describe(self, g):
         s, why = g['status'], g['reason']; e = html.escape
-        out = [f'<span style="color:{STATUS[s][1]}"><b>{tr(STATUS[s][0])}</b></span> · {g["title_id"]}']
+        out = [f'<span style="color:{STATUS[s][1]}"><b>{tr(STATUS[s][0]).capitalize()}</b></span>']
         if s == 'ready' and g['tested']: out.append(e(tr('Tested by nx2android: {what}', what=g['tested'])))
         elif s == 'partial': out.append(tr('Plays, with parts missing.'))
         elif s == 'mine': out.append(tr('You marked it as working. Its profile is kept.'))
@@ -250,7 +306,7 @@ class LibraryTab(QWidget):
         for w in (self.ask, self.rep): w.setEnabled(not run)
 
     def build(self, _=False):
-        if not config.load()['keys']: self.step.setText(tr('Set prod.keys first.')); self.set_btn.setChecked(True); return
+        if not config.load()['keys']: self.tell(tr('Set prod.keys first.')); self.set_btn.setChecked(True); return
         g = self.game; args = ['build', g['title_id'], '--for', self.target.currentData(), '--progress', 'json']
         if self.driver.currentData(): args += ['--driver', self.driver.currentData()]
         if self.language.currentData(): args += ['--language', self.language.currentData()]
@@ -259,7 +315,7 @@ class LibraryTab(QWidget):
             if b.isEnabled() and b.isChecked(): args += ['--mod', m['spec']]
         if self.install.isChecked(): args += ['--install', '--launch'] + (['--replace-signer'] if self.replace.isChecked() else [])
         self.building, self.last_red, self.cancelled, self.t0 = g['name'], '', False, time.time()
-        self.log.clear(); self.step.setText(f'{g["name"]}: {tr("starting…")}'); self.prog.setVisible(True); self.prog.setRange(0, 0)
+        self.log.clear(); self.tell(f'{g["name"]}: {tr("starting…")}'); self.prog.setVisible(True); self.prog.setRange(0, 0)
         self.porter.start(args); self.buttons()
 
     def cancel(self, _=False): self.cancelled = True; self.porter.cancel()
@@ -268,7 +324,7 @@ class LibraryTab(QWidget):
         e = ev.get('ev')
         if e in ('stage', 'step', 'progress'):
             count = f'[{ev["k"]}/{ev["n"]}] ' if ev.get('k') and ev.get('n') else ''
-            self.step.setText(f'{self.building}: {count}{ev.get("name", "")}' + (f' · {ev["step"]}' if ev.get('step') else '') + (f' · {hms(ev["eta"])}' if ev.get('eta') else ''))
+            self.tell(f'{self.building}: {count}{ev.get("name", "")}' + (f', {ev["step"]}' if ev.get('step') else '') + (f' ({tr("{time} left", time=hms(ev["eta"]))})' if ev.get('eta') else ''))
             if ev.get('frac') is not None: self.prog.setRange(0, 1000); self.prog.setValue(int(ev['frac'] * 1000))
             else: self.prog.setRange(0, 0)
         elif e == 'say':
@@ -278,7 +334,7 @@ class LibraryTab(QWidget):
 
     def on_finished(self, code):
         took = hms(time.time() - self.t0); self.prog.setVisible(False)
-        self.step.setText(f'{self.building}: ' + (tr('done in {time}', time=took) if code == 0 else tr('cancelled') if self.cancelled or code == 130 else
+        self.tell(f'{self.building}: ' + (tr('done in {time}', time=took) if code == 0 else tr('cancelled') if self.cancelled or code == 130 else
                                                 tr('failed after {time}: {why}', time=took, why=self.last_red or tr('the log says why'))))
         self.buttons(); self.scan()   # its status, and whether to ask how it runs
 
@@ -287,7 +343,7 @@ class LibraryTab(QWidget):
     # ---- after a build ----
     def verdict(self, v):
         def got(o, code):
-            if not o or 'error' in o: self.step.setText((o or {}).get('error', 'porter verdict failed'))
+            if not o or 'error' in o: self.tell((o or {}).get('error', 'porter verdict failed'))
             self.scan()
         call_json(self, ['verdict', self.game['title_id'], v, '--json'], got)
 
@@ -295,6 +351,6 @@ class LibraryTab(QWidget):
         d = QFileDialog.getExistingDirectory(self, tr('Folder for the report'), str(Path.home()))
         if not d: return
         def got(o, code):
-            if not o or 'error' in o: self.step.setText((o or {}).get('error', 'porter report failed'))
-            else: self.step.setText(tr('Report saved: {file}. It holds logs and the profile, no keys or game files.', file=o['file']))
+            if not o or 'error' in o: self.tell((o or {}).get('error', 'porter report failed'))
+            else: self.tell(tr('Report saved: {file}. It holds logs and the profile, no keys or game files.', file=o['file']))
         call_json(self, ['report', self.game['title_id'], '--out', d, '--json'], got)

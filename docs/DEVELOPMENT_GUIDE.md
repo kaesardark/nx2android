@@ -73,9 +73,10 @@ python -m porter plan <title ID>
 python -m porter build <title ID> --mod "D:\Switch\Game\Translation" --install --launch
 python -m porter verdict <title ID> works
 python -m porter report <title ID> --out .
+python -m porter info <title ID>
 ```
 
-`build` tries a game that has no profile, as `port --experimental` does. `--for "Adreno 730"` builds for a device that is not in the catalogue. How it works: [ARCHITECTURE.md](ARCHITECTURE.md), **Library**.
+`build` tries a game that has no profile, as `port --experimental` does. `--for "Adreno 730"` builds for a device that is not in the catalogue. `info` needs a ScreenScraper developer ID (`porter config ss_dev`, `ss_dev_password`). How it works: [ARCHITECTURE.md](ARCHITECTURE.md), **Library**.
 
 ### Saves
 

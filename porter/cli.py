@@ -111,11 +111,12 @@ def _parser():
     pl = sub.add_parser('plan', help="what a library build of a game would use: the driver and why, the device's settings, the mods in the game's folder")
     bd = sub.add_parser('build', help="build a game of the library for a device: porter port with the plan's driver and settings, updates and DLC from any subfolder; a game without a profile is tried")
     vd = sub.add_parser('verdict', help='say how the last build of a game runs; a game without a profile keeps the one it was built with'); rp = sub.add_parser('report', help="a .zip of a game's build logs and profile, without keys or game files")
-    for x in (pl, bd, vd, rp): x.add_argument('title_id', help="the game's title ID (porter library)")
-    for x in (lb, pl, bd, vd, rp):
+    nf = sub.add_parser('info', help="a library game's description, makers and pictures from ScreenScraper (porter config ss_dev, ss_dev_password); only its name is sent")
+    for x in (pl, bd, vd, rp, nf): x.add_argument('title_id', help="the game's title ID (porter library)")
+    for x in (lb, pl, bd, vd, rp, nf):
         x.add_argument('--games', action='append', default=[], metavar='FOLDER', help='look here instead of the configured game folders, once per folder'); x.add_argument('-k', '--keys', help='prod.keys (default: the configured one)')
     for x in (tg, pl, bd, rp): x.add_argument('--device', default='', help='adb serial (default: the configured device, else the only one)')
-    for x in (lb, tg, pl, vd, rp): x.add_argument('--json', action='store_true')
+    for x in (lb, tg, pl, vd, rp, nf): x.add_argument('--json', action='store_true')
     for x in (pl, bd): x.add_argument('--for', dest='target', default='', metavar='DEVICE', help='an id of porter targets, connected, or a GPU such as "Adreno 730" (default: porter config target)')
     vd.add_argument('verdict', choices=('works', 'issues', 'fails'))
     rp.add_argument('--out', default='.', help='the folder to put it in (default: here)')
@@ -259,9 +260,9 @@ def cmd_tools(a):
 def cmd_config(a):
     from porter import config
     if a.key is None:
-        for k, v in config.load().items(): print(f'{k:9} {v or "-":40}  {config.KEYS[k]}')
+        for k, v in config.load().items(): print(f'{k:15} {("(set)" if v and k in config.SECRET else v) or "-":40}  {config.KEYS[k]}')
         print(f'({config.path()})'); return 0
-    if a.value is None: print(config.load().get(a.key, '')); return 0
+    if a.value is None: v = config.load().get(a.key, ''); print('(set)' if v and a.key in config.SECRET else v); return 0
     try: config.set_value(a.key, a.value)
     except KeyError as e: print(e.args[0], file=sys.stderr); return 1
     return 0
@@ -341,7 +342,7 @@ def cmd_library(a):
     roots, keys = _library(a)
     def go():
         games, unknown = library.scan_all(roots, keys)
-        return dict(roots=[dict(path=str(r), found=Path(r).expanduser().is_dir()) for r in roots], games=[autoport.row(g) for g in games], unknown=[str(p) for p in unknown])
+        return dict(roots=[dict(path=str(r), found=Path(r).expanduser().is_dir()) for r in roots], games=[autoport.row(g, keys) for g in games], unknown=[str(p) for p in unknown])
     def show(o):
         for r in o['games']:
             print(f'{r["title_id"]}  {r["status"]:8} {r["name"]}  ({len(r["updates"])} updates, {len(r["dlc"])} DLC)' + (f'\n{"":18}{r["reason"]}' if r['reason'] else ''))
@@ -351,6 +352,14 @@ def cmd_library(a):
         for p in o['unknown']: print(f'no title ID to read: {p}')
         if not roots: print('no game folders: porter config games <folder>')
     return _quiet(a, go, show)
+
+
+def cmd_info(a):
+    from porter import autoport, library, scraper
+    roots, keys = _library(a)
+    def go():
+        g = library.by_id(roots, a.title_id, keys); r = autoport.row(g, keys); scraper.fetch(g.tid, r['name'], box=not r['cover']); return autoport.row(g, keys)
+    return _quiet(a, go, lambda r: print(f'{r["name"]}: ' + (f'ScreenScraper game {r["info"]["id"]}' if r['info'] else 'not known to ScreenScraper')))
 
 
 def cmd_targets(a):
@@ -395,4 +404,4 @@ def main(argv):
     if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')   # game names and progress bars on a Windows console
     a = _parser().parse_args(argv)
     return {'doctor': cmd_doctor, 'profiles': cmd_profiles, 'inspect': cmd_inspect, 'port': cmd_port, 'install': cmd_install, 'devices': cmd_devices, 'tools': cmd_tools, 'config': cmd_config, 'saves': cmd_saves, 'driver': cmd_driver, 'host': cmd_driver,
-            'library': cmd_library, 'targets': cmd_targets, 'plan': cmd_plan, 'build': cmd_build, 'verdict': cmd_verdict, 'report': cmd_report}[a.cmd](a)
+            'library': cmd_library, 'targets': cmd_targets, 'plan': cmd_plan, 'build': cmd_build, 'verdict': cmd_verdict, 'report': cmd_report, 'info': cmd_info}[a.cmd](a)

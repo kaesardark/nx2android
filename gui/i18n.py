@@ -4,20 +4,27 @@ import os
 from PySide6.QtCore import QLocale
 
 RU = {
-    'Library': 'Библиотека',
+    'Library': 'Библиотека', 'Port': 'Вручную', 'Games': 'Список', 'Saves': 'Сохранения', 'Setup': 'Инструменты',
     # first-run settings
-    'Settings (once)': 'Настройка (один раз)', 'Settings…': 'Настройки…',
+    'Your console and games': 'Ваша приставка и игры', 'Settings': 'Настройки',
     'prod.keys of your console': 'prod.keys вашей приставки', 'Firmware folder (.nca)': 'Папка прошивки (.nca)', 'Game folders': 'Папки с играми',
     'optional: only some games read it': 'необязательно: нужна только некоторым играм', 'Add…': 'Добавить…', 'Remove': 'Убрать', 'Browse…': 'Обзор…',
     'Keys, firmware and games stay on this computer.': 'Ключи, прошивка и игры остаются на этом компьютере.',
     'Still missing: {what}.': 'Ещё не хватает: {what}.', 'Download tools': 'Скачать инструменты',
+    'Descriptions and pictures from ScreenScraper': 'Описания и картинки из ScreenScraper',
+    "Optional. ScreenScraper answers an app only with a developer ID, which you ask for on its forum: {link}. Your own login raises the daily limit. Only the games' names and these logins are sent.":
+        'Необязательно. ScreenScraper отвечает приложению только с ID разработчика, его нужно запросить на форуме: {link}. Ваш логин увеличивает дневной лимит. Отправляются только названия игр и эти логины.',
+    'Developer ID': 'ID разработчика', 'Developer password': 'Пароль разработчика', 'Your login': 'Ваш логин', 'Your password': 'Ваш пароль',
     # the bar
+    'All games': 'Все игры', 'Ready to build': 'Можно собирать', 'Not tried or failed': 'Не проверены', 'Will not run': 'Не пойдут', 'Cover size': 'Размер обложек',
     'Build for:': 'Собирать для:', 'The connected device': 'Подключённое устройство', 'Refresh': 'Обновить', 'Search': 'Поиск',
-    'reading the game folders…': 'читаю папки с играми…', '{n} games': 'Игр: {n}', 'Add a folder with your games in the settings above.': 'Добавьте папку с играми в настройках выше.',
+    'reading the game folders…': 'читаю папки с играми…', '{n} games': 'Игр: {n}', 'Add a folder with your games in Settings.': 'Добавьте папку с играми в настройках.',
     'No games found in these folders.': 'В этих папках игр не нашлось.', 'not a folder: {path}': 'нет такой папки: {path}',
     'no title ID in {n} files (are the keys set?): {names}': 'файлы без title ID, {n} шт. (заданы ли ключи?): {names}',
-    # the table and statuses
-    'Status': 'Статус', 'Game': 'Игра', 'Contents': 'Состав', 'Size': 'Размер', 'update': 'обновление', '{n} updates': 'обновлений: {n}', '{n} DLC': 'DLC: {n}', 'base game': 'игра',
+    # the games
+    'Genre': 'Жанр', 'Developer': 'Разработчик', 'Publisher': 'Издатель', 'Released': 'Год', 'Players': 'Игроки', 'Rating': 'Оценка', 'Show all': 'Показать всё',
+    'Description and picture: ScreenScraper': 'Описание и картинка: ScreenScraper',
+    'Contents': 'Состав', 'Size': 'Размер', 'update': 'обновление', '{n} updates': 'обновлений: {n}', '{n} DLC': 'DLC: {n}', 'base game': 'игра',
     'playable': 'играбельна', 'partly works': 'частично', 'works for you': 'работает у вас', 'can be tried': 'можно попробовать', 'last try failed': 'не вышло', 'will not run': 'не пойдёт',
     'Tested by nx2android: {what}': 'Проверена в nx2android: {what}',
     'Plays, with parts missing.': 'Работает, но не полностью.', 'You marked it as working. Its profile is kept.': 'Вы отметили её как рабочую. Профиль сохранён.',
@@ -28,7 +35,7 @@ RU = {
     'The game draws with Vulkan, which nx2android does not support.': 'Игра рисует через Vulkan, nx2android это не поддерживает.',
     'There is no base game here, only updates or DLC.': 'Здесь нет самой игры, только обновления или DLC.', 'Reason: {why}': 'Причина: {why}', 'Note: {what}': 'Примечание: {what}',
     # the details
-    'Choose a game.': 'Выберите игру.', 'Driver': 'Драйвер', 'Game language': 'Язык игры', 'Mode': 'Режим', 'Translations and mods': 'Переводы и моды',
+    'Driver': 'Драйвер', 'Game language': 'Язык игры', 'Mode': 'Режим', 'Translations and mods': 'Переводы и моды',
     'Automatic: {name}': 'Автоматически: {name}', "the device's own driver": 'драйвер устройства',
     'Your choice for {gpu}: the newest release, looked up at each build.': 'Ваш выбор для {gpu}: последний релиз, проверяется при каждой сборке.', "The game's profile asks for it.": 'Его требует профиль игры.',
     'No better driver is known for {gpu}.': 'Для {gpu} лучший драйвер неизвестен.',
@@ -39,12 +46,12 @@ RU = {
     'None found in the game\'s folder.': 'В папке игры не найдены.', 'Put the game in a folder of its own to use mods.': 'Чтобы подключать моды, положите игру в отдельную папку.',
     "replaces the game's executable: not supported": 'заменяет исполняемый файл игры: не поддерживается', 'unpack this archive into the game\'s folder first': 'сначала распакуйте архив в папку игры',
     'cannot be read: {why}': 'не читается: {why}', 'translation': 'перевод',
-    'Install and start on the device': 'Установить и запустить на устройстве', 'Replace an app signed with another key (deletes its saves)': 'Заменить приложение с другой подписью (удалит его сохранения)',
+    'Install and start on the device': 'Установить и запустить на устройстве', 'Replace an app signed with another key': 'Заменить приложение с другой подписью', 'Deletes its saves.': 'Его сохранения удалятся.',
     'Build': 'Собрать', 'Try': 'Попробовать', 'Cancel': 'Отмена', 'Open folder': 'Открыть папку', 'Save report…': 'Сохранить отчёт…',
     'How does it run?': 'Как она работает?', 'Works': 'Работает', 'Has problems': 'С проблемами', 'Does not start': 'Не запускается',
     'Folder for the report': 'Папка для отчёта', 'Report saved: {file}. It holds logs and the profile, no keys or game files.': 'Отчёт сохранён: {file}. В нём журналы и профиль, без ключей и файлов игры.',
     # the build
-    'starting…': 'запуск…', 'done in {time}': 'готово за {time}', 'cancelled': 'отменено', 'failed after {time}: {why}': 'не вышло через {time}: {why}', 'the log says why': 'причина в журнале',
+    'starting…': 'запуск…', '{time} left': 'осталось {time}', 'done in {time}': 'готово за {time}', 'cancelled': 'отменено', 'failed after {time}: {why}': 'не вышло через {time}: {why}', 'the log says why': 'причина в журнале',
     'Set prod.keys first.': 'Сначала укажите prod.keys.', 'Log': 'Журнал',
 }
 
