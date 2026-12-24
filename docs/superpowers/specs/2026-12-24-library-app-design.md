@@ -8,7 +8,7 @@ One Windows app that turns the owner's own Switch games into Android apps with f
 device, click Build. The app picks the driver and the settings. Games that are not in nx2android's list can be tried, and a try that works is kept.
 
 First games: The Wolf Among Us Remastered, Dispatch. Devices: AYN Odin 2 Portal, Retroid Pocket 6, Lenovo Y700 gen 3 and gen 5, OnePlus 15 and 15T,
-Samsung Galaxy S26 (Exynos or Snapdragon, by region), Samsung Galaxy Z Fold8.
+Samsung Galaxy S26 (Snapdragon), Samsung Galaxy Z Fold8.
 
 ## Approaches
 
@@ -21,7 +21,7 @@ Samsung Galaxy S26 (Exynos or Snapdragon, by region), Samsung Galaxy Z Fold8.
 - **Library.** Game folders are scanned with their subfolders. Base game, updates and DLC of one title are one game, wherever the files lie. Each game has a status:
   `ready` (the profile is playable), `partial` (wip or boots), `mine` (the owner marked it as working), `try` (no profile, an iOS one or an experimental one),
   `failed` (the last try failed, with its reason) and `blocked` (the last try met a limit no retry gets past: 32-bit, a Vulkan game).
-- **Device.** Chosen from the catalogue or detected over adb. The connected GPU wins over the catalogue: a Galaxy S26 has either of two.
+- **Device.** Chosen from the catalogue or detected over adb. The connected GPU wins over the catalogue: a Galaxy S26 is sold with either of two.
 - **Driver.** The owner's rule (2026-12-24): the newest MrPurple Turnip for Snapdragon 8 Gen 2 and Gen 3 (Adreno 740, 750), the newest StevenMXZ Turnip for the 8 Elite chips
   (Adreno 830, 840). Another Adreno follows the game's profile; a GPU that is not an Adreno keeps its own driver. The newest release is looked up at each build, and its file must match
   the SHA-256 GitHub gives; without an answer the last one used serves, else the one pinned in the app. A driver the game's page names for the same GPU is shown beside it, and any other

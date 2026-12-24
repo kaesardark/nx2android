@@ -38,7 +38,7 @@ class Library(unittest.TestCase):
 
     def answer(self, parent, args, done, failed=None):
         self.calls.append(args); kind = args[0]
-        if kind == 'targets': done([dict(id='rp6', name='Retroid Pocket 6', gpu='Adreno 740'), dict(id='s26-exynos', name='S26', gpu='Xclipse 960')], 0)
+        if kind == 'targets': done([dict(id='rp6', name='Retroid Pocket 6', gpu='Adreno 740'), dict(id='s26', name='S26', gpu='Adreno 840')], 0)
         elif kind == 'library': done(dict(roots=[dict(path='/g', found=True)], games=self.games, unknown=[]), 0)
         elif kind == 'plan':
             if args[3] == 'connected': done({'error': 'no device connected'}, 1)

@@ -1,5 +1,5 @@
 # The devices the library offers (porter targets, the Library tab): what each one's GPU is, how adb names it, and a starting guess for settings a game's profile leaves open.
-# A connected device is known by its GPU first: one model name can carry either of two GPUs (a Galaxy S26 is Exynos or Snapdragon by region), and the driver follows the GPU.
+# A connected device is known by its GPU first: one model name can carry either of two GPUs (a Galaxy S26 is Snapdragon or Exynos by region; the list has the owner's, the Snapdragon one), and the driver follows the GPU.
 import re
 from dataclasses import dataclass, field
 
@@ -26,8 +26,7 @@ DEVICES = [
     Device('y700g5', 'Lenovo Legion Y700 gen 5', 'Adreno 840', r'TB323FU'),
     Device('oneplus15', 'OnePlus 15', 'Adreno 840', r'OnePlus ?15'),
     Device('oneplus15t', 'OnePlus 15T', 'Adreno 840', r'OnePlus ?15T|PLZ110'),
-    Device('s26-snapdragon', 'Samsung Galaxy S26 (Snapdragon)', 'Adreno 840', r'SM-S942\w*'),
-    Device('s26-exynos', 'Samsung Galaxy S26 (Exynos)', 'Xclipse 960', r'SM-S942\w*'),
+    Device('s26', 'Samsung Galaxy S26 (Snapdragon)', 'Adreno 840', r'SM-S942\w*'),
     Device('zfold8', 'Samsung Galaxy Z Fold8', 'Adreno 840', r'(Samsung )?Galaxy Z Fold ?8'),
 ]
 

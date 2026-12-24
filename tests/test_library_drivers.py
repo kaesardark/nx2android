@@ -27,7 +27,7 @@ class Devices(unittest.TestCase):
         ids = [d.id for d in devices.DEVICES]
         self.assertEqual(len(ids), len(set(ids)))
         want = {'odin2portal': 'Adreno 740', 'rp6': 'Adreno 740', 'y700g3': 'Adreno 750', 'y700g5': 'Adreno 840', 'oneplus15': 'Adreno 840',
-                'oneplus15t': 'Adreno 840', 's26-snapdragon': 'Adreno 840', 's26-exynos': 'Xclipse 960', 'zfold8': 'Adreno 840'}
+                'oneplus15t': 'Adreno 840', 's26': 'Adreno 840', 'zfold8': 'Adreno 840'}
         self.assertEqual({d.id: d.gpu for d in devices.DEVICES}, want)
 
     def test_gpu_name_of_surfaceflinger_text(self):
@@ -37,9 +37,9 @@ class Devices(unittest.TestCase):
         self.assertEqual(devices.gpu_name(''), '')
 
     def test_the_connected_gpu_wins_over_the_model(self):
-        d = devices.detect('SM-S942B', 'Samsung, Xclipse 960, OpenGL ES 3.2'); self.assertEqual((d.id, d.gpu), ('s26-exynos', 'Xclipse 960'))
-        d = devices.detect('SM-S942U1', 'Qualcomm, Adreno (TM) 840, x'); self.assertEqual(d.id, 's26-snapdragon')
-        d = devices.detect('SM-S942B', 'Qualcomm, Adreno (TM) 840, x'); self.assertEqual((d.id, d.gpu), ('s26-snapdragon', 'Adreno 840'))
+        d = devices.detect('SM-S942B', 'Samsung, Xclipse 960, OpenGL ES 3.2'); self.assertEqual((d.id, d.name, d.gpu), ('', 'SM-S942B', 'Xclipse 960'))   # an Exynos one is not the list's S26
+        d = devices.detect('SM-S942U1', 'Qualcomm, Adreno (TM) 840, x'); self.assertEqual(d.id, 's26')
+        d = devices.detect('SM-S942B', 'Qualcomm, Adreno (TM) 840, x'); self.assertEqual((d.id, d.gpu), ('s26', 'Adreno 840'))
 
     def test_a_device_outside_the_catalogue_keeps_its_model_and_gpu(self):
         d = devices.detect('Pixel 99', 'ARM, Mali-G720, x')

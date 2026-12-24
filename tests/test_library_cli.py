@@ -45,7 +45,7 @@ class Cli(unittest.TestCase):
         _, o = self.json('library', '--games', str(self.root)); g = next(g for g in o['games'] if g['title_id'] == NEW)
         self.assertEqual(g['status'], 'failed'); self.assertIn('prod.keys', g['reason'])
 
-    def test_targets(self): code, o = self.json('targets'); self.assertEqual((code, len(o)), (0, 9))
+    def test_targets(self): code, o = self.json('targets'); self.assertEqual((code, len(o)), (0, 8))
 
     def test_port_settings(self):
         a = cli._parser().parse_args(['port', 'x', '--setting', 'docked=0', '--setting', 'display=1'])
