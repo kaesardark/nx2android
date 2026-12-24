@@ -7,7 +7,9 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QSize, Qt
+    from PySide6.QtGui import QResizeEvent
+    from PySide6.QtWidgets import QAbstractButton, QApplication, QGroupBox, QHeaderView, QLabel, QLineEdit, QWidget
 except ImportError:
     QApplication = None
 if QApplication is not None:
@@ -130,9 +132,51 @@ class Library(unittest.TestCase):
         self.games[0].update(cover=str(REPO / 'gui/icon.png'), art='/gone.jpg'); self.games[2]['name'] = 'Оченьдлинноеназваниебезпробелов' * 3; t = self.tab(); t.resize(1200, 800)
         for i in range(3): t.grid.setCurrentRow(i); self.assertFalse(t.grab().isNull()); self.assertGreaterEqual(theme.contrast(t.hero.accent, theme.INK), 5.5)
 
+    def test_what_a_build_was_started_with_is_locked_until_it_ends(self):
+        t = self.tab(); held = (t.driver, t.language, t.mode, t.install, t.replace, t.mods_box, t.target); self.assertTrue(all(w.isEnabled() for w in held))
+        with patch.object(t.porter, 'start'), patch.object(t.porter, 'running', return_value=True):
+            t.build(); self.assertFalse(any(w.isEnabled() for w in held)); t.grid.setCurrentRow(1); self.assertFalse(any(w.isEnabled() for w in held)); self.assertTrue(t.grid.isEnabled() and t.stop.isEnabled())
+        t.on_finished(1); self.assertTrue(all(w.isEnabled() for w in held))
+
+    def test_the_strip_counts_what_is_done(self):
+        t = self.tab(); t.building = 'Wolf'; t.on_event(dict(ev='stage', k=5, n=9, name='Vulkan shaders', step=''))
+        t.on_event(dict(ev='progress', k=5, name='Vulkan shaders', step='translating 19,166 shaders', done=1200, total=19166, unit='', frac=.06, eta=62))
+        self.assertEqual(t.step.text(), 'Wolf\n[5/9] Шейдеры, перевод, 1\u00a0200 из 19\u00a0166 (до конца этапа 1:02)'); self.assertEqual(t.prog.value(), 60)
+        t.on_event(dict(ev='progress', k=2, name='copy the game to this computer', done=2**30, total=2**31, unit='B')); self.assertIn('1.0 GB из 2.0 GB', t.step.text())
+        t.on_event(dict(ev='step', k=3, name='rewrite', step='main, subsdk0, sdk and 1 NROs')); self.assertEqual(t.step.text(), 'Wolf\n[3/9] Переработка кода игры')
+
+    def test_the_log_is_readable(self):
+        from PySide6.QtGui import QTextCursor
+        t = self.tab()
+        for msg, colour in (('copying <8.6 GB>', theme.TEXT), ('[RED] no keys', theme.RED)):
+            t.on_event(dict(ev='say', msg=msg)); c = t.log.textCursor(); c.movePosition(QTextCursor.End); self.assertEqual(c.charFormat().foreground().color().name(), colour); self.assertGreater(theme.contrast(colour, theme.BACK), 6)
+        self.assertEqual(t.log.toPlainText(), 'copying <8.6 GB>\nno keys')
+
+    def test_covers_fill_the_width(self):
+        t = self.tab(); g = t.grid
+        for width in (420, 700, 1000, 1337):
+            g.resize(width, 600); g.resizeEvent(QResizeEvent(QSize(width, 600), QSize(1, 1))); cell = g.itemDelegate().side + 20; room = width - 2 * g.frameWidth() - g.verticalScrollBar().sizeHint().width() - 2
+            self.assertGreaterEqual(cell, g.want + 20); self.assertLessEqual(cell * (room // (g.want + 20)), room); self.assertLess(room - cell * (room // (g.want + 20)), room // (g.want + 20))
+
+    def test_the_other_tabs_are_in_russian_and_fit_the_smallest_window(self):
+        from gui import app
+        with patch.object(app, 'call_json'): w = app.Window()
+        self.addCleanup(w.deleteLater); w.resize(w.minimumSize()); w.show(); w.tabs.setCurrentWidget(w.port)
+        for _ in range(4): self.app.processEvents()
+        self.assertLessEqual(w.port.scroll.widget().width(), w.port.scroll.viewport().width()); self.assertEqual(w.port.port_btn.text(), 'Собрать'); left = set()
+        for tab in (w.port, w.setup, w.games, w.saves):
+            for x in tab.findChildren(QWidget):
+                texts = [x.toolTip()] + ([x.text()] if isinstance(x, (QLabel, QAbstractButton)) else [x.title()] if isinstance(x, QGroupBox) else [x.placeholderText()] if isinstance(x, QLineEdit) else [])
+                left |= {s for s in texts if re.search('[A-Za-z]{2}', s) and not re.search('[А-Яа-я]', s)}
+        self.assertEqual(left - {'prod.keys', 'dotnet', 'adb', 'ZIP…'}, set())
+        for b in (w.port.replace_signer, w.port.touch, w.port.romfs_sd):   # the text beside its box, and no gap under it
+            row = b.parent(); text = row.findChild(QLabel); self.assertLess(abs(text.y() - b.y()), 6); self.assertLess(row.height(), QLabel.heightForWidth(text, text.width()) + 12)
+        self.assertTrue(all(h.defaultAlignment() & Qt.AlignLeft for h in w.tabs.findChildren(QHeaderView)))
+        w.close()
+
     def test_every_text_has_a_russian_one(self):
         src = (REPO / 'gui/library.py').read_text(encoding='utf-8') + (REPO / 'gui/app.py').read_text(encoding='utf-8')
-        used = {a or b for a, b in re.findall(r"""\btr\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)")""", src)} | {t for t, _ in (*library.STATUS.values(), *library.SHOWN)} | {t for _, t in library.SCRAPER + library.IGDB} | {'Port', 'Games', 'Saves', 'Setup', 'Library', 'Your console and games', 'Descriptions and pictures'}
+        used = {a or b for a, b in re.findall(r"""\btr\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)")""", src)} | {t for t, _ in (*library.STATUS.values(), *library.SHOWN)} | {t for _, t in library.SCRAPER + library.IGDB} | {n for _, n in library.LANGUAGES} | {'Port', 'Games', 'Saves', 'Setup', 'Library', 'Your console and games', 'Descriptions and pictures'}
         self.assertEqual({u.replace("\\'", "'") for u in used} - set(i18n.RU), set()); fields = lambda s: set(re.findall(r'\{(\w+)\}', s))
         for en, ru in i18n.RU.items(): self.assertEqual(fields(en), fields(ru), en)
 

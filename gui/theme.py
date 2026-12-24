@@ -1,4 +1,5 @@
 # The app's look: one dark slate palette for every tab, and the colour a game lends to its own page, taken from its cover.
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -6,6 +7,7 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 
 HERE = Path(__file__).parent
 BACK, PANEL, RAISED, LINE = '#1a2130', '#222b3c', '#2d384d', '#3a4760'   # the window, a panel on it, a control on that, an edge
+RAIL = '#141a27'
 TEXT, MUTED = '#e8ecf4', '#9dabc3'
 ACCENT, INK = '#62a8ea', '#0f1724'                                       # a button and the text on it; a game with a cover brings its own
 GREEN, AMBER, BLUE, RED, GREY = '#6fcf97', '#f0b35f', '#74b3f0', '#ff8f87', '#97a3b8'   # statuses, readable on PANEL
@@ -35,6 +37,15 @@ def button(colour):   # the style of the one button that matters on a page
     hover = QColor(colour).lighter(112).name()
     return (f'QPushButton {{ background: {colour}; color: {INK}; border: none; border-radius: 6px; padding: 10px 18px; font-weight: 600; font-size: 15px }}'
             f'QPushButton:hover {{ background: {hover} }} QPushButton:focus {{ border: 2px solid {TEXT}; padding: 8px 16px }} QPushButton:disabled {{ background: {RAISED}; color: {MUTED} }}')
+
+
+
+def title_bar(window):   # Windows 11 draws the title bar in the rail's colour; earlier ones refuse the attribute and keep their dark one
+    if os.name != 'nt': return
+    import ctypes
+    c = QColor(RAIL); colour = ctypes.c_int(c.blue() << 16 | c.green() << 8 | c.red())
+    try: ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(int(window.winId())), 35, ctypes.byref(colour), 4)   # DWMWA_CAPTION_COLOR
+    except (AttributeError, OSError): pass
 
 
 def apply(app):
@@ -89,7 +100,7 @@ QSlider::groove:horizontal {{ background: {RAISED}; height: 4px; border-radius: 
 QSlider::handle:horizontal {{ background: {MUTED}; width: 14px; margin: -5px 0; border-radius: 7px }}
 QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus {{ background: {ACCENT} }}
 QSplitter::handle {{ background: transparent }}
-#rail {{ background: #141a27 }}
+#rail {{ background: {RAIL} }}
 #rail QToolButton {{ background: transparent; border: none; border-left: 3px solid transparent; border-radius: 0; color: {MUTED}; padding: 10px 4px; font-size: 11px }}
 #rail QToolButton:hover {{ color: {TEXT}; background: {BACK} }}
 #rail QToolButton:focus {{ color: {TEXT} }}

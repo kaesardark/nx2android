@@ -3,7 +3,7 @@ import html
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QWidget
+from PySide6.QtWidgets import QListWidget, QStyle, QStyledItemDelegate, QWidget
 
 from gui import theme
 
@@ -63,6 +63,20 @@ class Covers(QStyledItemDelegate):
         text, colour = self.status[g['status']]; p.setFont(o.font); fm = p.fontMetrics(); p.setPen(Qt.NoPen); p.setBrush(QColor(colour)); p.drawEllipse(QPointF(r.x() + 4, y + 2 + fm.height() / 2), 3.5, 3.5)
         p.setPen(QColor(theme.MUTED)); p.drawText(QRect(r.x() + 14, y + 2, self.side - 14, fm.height()), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(text, Qt.ElideRight, self.side - 14))
         p.restore()
+
+
+class Grid(QListWidget):
+    """The wall of covers: they grow from the wanted side (want, the slider's) until their columns fill the width"""
+    def __init__(self): super().__init__(); self.want = 160
+
+    def fit(self):
+        room = self.width() - 2 * self.frameWidth() - self.verticalScrollBar().sizeHint().width() - 2   # the bar's place is kept: covers that grow with its absence would bring it back
+        side = max(self.want, room // max(1, room // (self.want + 20)) - 20) if room > self.want + 20 else self.want
+        if side != self.itemDelegate().side: self.itemDelegate().set_side(side); self.doItemsLayout()
+
+    def resizeEvent(self, e):
+        if isinstance(self.itemDelegate(), Covers): self.fit()
+        super().resizeEvent(e)
 
 
 def two_lines(fm, text, width):   # a name on one or two lines, the second cut with an ellipsis

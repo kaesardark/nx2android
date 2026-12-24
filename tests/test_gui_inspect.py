@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen'); os.environ['NX2A_LANG'] = 'en'   # the texts asked for below, on a Russian system too
 try:
     from PySide6.QtCore import QEvent, QEventLoop, QObject, QProcess, QTimer
     from PySide6.QtGui import QTextDocument

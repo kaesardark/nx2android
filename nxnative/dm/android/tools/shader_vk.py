@@ -447,12 +447,15 @@ def _final_one(item):
     except Exception as e:
         return key16, None, str(e)
 
-def final_map(items, J, w):
+def final_map(items, J, w, progress=None):
     """The per-shader end of the build over forked children (forkpool.py: Android has no /dev/shm for a pool's semaphores),
-    or in order where fork does not exist (Windows)"""
+    or in order where fork does not exist (Windows); progress(done, total) is called there after each shader"""
     if J <= 1 or not hasattr(os, 'fork'):
-        _final_init(w)
-        return [_final_one(it) for it in items]
+        _final_init(w); out = []
+        for n, it in enumerate(items, 1):
+            out.append(_final_one(it))
+            if progress: progress(n, len(items))
+        return out
     _final_init(w)
     return fork_map(_final_one, items, J)
 
@@ -505,26 +508,31 @@ def main():
         except Exception as e:
             return result, str(e)
     def translate(selected, step):
-        """Translate the shaders in batches, one translation process per batch. Each batch that finishes adds to the count and the progress lines say how far the pass has come:
-        a translation of minutes is not a silence. The step is the name of the pass (the porter shows it)"""
+        """Translate the shaders in batches, one translation process per batch. The progress lines say how far the pass has come: a translation of minutes is not a silence.
+        The batches are equal and end together, so the count is of the products on disk (a shader's .res.json is the last file the translator writes for it), not of ended batches.
+        The step is the name of the pass (the porter shows it)"""
         chunks = [selected[i::a.jobs] for i in range(a.jobs) if selected[i::a.jobs]]
-        total, done, t0, last, ends = len(selected), 0, time.time(), 0.0, []
+        def products():
+            with os.scandir(w) as files: return sum(e.name.endswith('.res.json') and not e.name.endswith('.base.res.json') for e in files)
+        total, done, shown, i, t0, last, ends, had = len(selected), 0, 0, 0, time.time(), 0.0, [], products()   # had: other passes' products
         print(f'progress: {step}: 0/{total} shaders', flush=True)
         with cf.ThreadPoolExecutor(len(chunks)) as ex:
             futs = {ex.submit(xl, ch): ch for ch in chunks}
-            # as_completed, not map: a batch that finishes first is counted first, so the count follows the work and not the order of the batches
-            for i, fut in enumerate(cf.as_completed(futs), 1):
-                ch = futs[fut]
-                result, error = fut.result()
-                if result is not None: rs.append(result)
-                # A failed process may have written valid products before it stopped.
-                # Keep its diagnostic for keys with no output, and validate each product.
-                batch_errors.update(dict.fromkeys(ch, error))
-                done += len(ch)
-                now = time.time(); ends.append(now - t0)
-                if i == len(chunks) or now - last >= BEAT:
-                    last = now
-                    print(f'progress: {step}: {done}/{total} shaders ({i} of {len(chunks)} batches, {now - t0:.0f}s)', flush=True)
+            pending = set(futs)
+            while pending:
+                finished, pending = cf.wait(pending, timeout=BEAT, return_when=cf.FIRST_COMPLETED)
+                for fut in finished:
+                    ch = futs[fut]
+                    result, error = fut.result()
+                    if result is not None: rs.append(result)
+                    # A failed process may have written valid products before it stopped.
+                    # Keep its diagnostic for keys with no output, and validate each product.
+                    batch_errors.update(dict.fromkeys(ch, error))
+                    done += len(ch); i += 1; ends.append(time.time() - t0)
+                now = time.time()
+                if not pending or now - last >= BEAT:
+                    last = now; shown = max(shown, done, min(products() - had, total)) if pending else total
+                    print(f'progress: {step}: {shown}/{total} shaders ({i} of {len(chunks)} batches, {now - t0:.0f}s)', flush=True)
         # The batches run at the same time, so the time a batch ends at is about the time it took: the slowest one says how long a batch of this size takes on this device.
         print(f'{step}: {len(chunks)} batches, {time.time() - t0:.0f} s (the slowest batch {max(ends) if ends else 0:.0f} s)', flush=True)
     # Establish the interface using exactly main's inference before address sharing.
@@ -629,7 +637,16 @@ def main():
     # gigabytes together), and the entry's small parts come back.
     items = [(k, stages[k], c1s[k], gs_var[k] if k in gs_var else int(k, 16), handle_remaps.get(k), jobs[k].get('local'),
               failures.get(k), batch_errors.get(k), original_inputs.get(k)) for k in keys]
-    for key16, got, err in final_map(items, min(a.jobs, len(items)), w):
+    def reporter(step):   # a pass's progress lines; called one call at a time, so the count only grows
+        last, t0 = [0.0], time.time()
+        def show(done, total):
+            now = time.time()
+            if done < total and now - last[0] < BEAT: return
+            last[0] = now
+            print(f'progress: {step} {total:,} shaders: {done}/{total} shaders ({now - t0:.0f}s)', flush=True)
+        return show
+    print(f'progress: finishing {len(items):,} shaders: 0/{len(items)} shaders', flush=True)
+    for key16, got, err in final_map(items, min(a.jobs, len(items)), w, reporter('finishing')):
         if err is not None:
             failed.append([f'{key16:016x}', err])
             fails[err] += 1
@@ -642,14 +659,7 @@ def main():
     # SPIR-V or the source packs/jobs while dmsv compresses bounded batches.
     packs.clear(); jobs.clear(); c1s.clear(); cap.clear()
     if a.zstd: print(f'compressing {len(entries)} shaders (zstd level {a.zstd}, {a.jobs} threads) ...', flush=True)
-    # The writer calls the callback one call at a time: the count only grows
-    cplast, t0 = [0.0], time.time()
-    def compressed(done, total):
-        now = time.time()
-        if done < total and now - cplast[0] < BEAT: return
-        cplast[0] = now
-        print(f'progress: compressing {total:,} shaders: {done}/{total} shaders ({now - t0:.0f}s)', flush=True)
-    ver, raw, stored = dmsv.write(a.out, entries, level=a.zstd, jobs=a.jobs, progress=compressed)
+    ver, raw, stored = dmsv.write(a.out, entries, level=a.zstd, jobs=a.jobs, progress=reporter('compressing'))
     if a.report:
         with open(a.report, 'w', encoding='utf-8') as f: json.dump(dict(schema=1, expected=expected, failed=failed), f)
     print(f'{len(entries)} of {len(keys)} shaders → {a.out} ({os.path.getsize(a.out) / 2**20:.1f} MB, version {ver}: SPIR-V {raw / 2**20:.1f} MB'

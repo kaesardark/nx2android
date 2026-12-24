@@ -365,6 +365,20 @@ void main(){d.smallest=min(d.a.x,d.a.y);d.packed=packHalf2x16(d.a);}
         self.assertTrue(any(l.startswith('progress: translating 1 shaders: 1/1 shaders (1 of 1 batches,') for l in lines), lines)
         self.assertTrue(any(l.startswith('translating 1 shaders: 1 batches,') for l in lines), lines)   # the time the pass took
 
+    def test_shaders_are_counted_before_their_batch_ends(self):   # the batches end together: a count of ended ones stays at 0 until the pass is over
+        self.shader_count = 3; whole = self.translate
+        def slow(argv, **kwargs):
+            r = whole(argv, **kwargs); held = Path(argv[3]) / '0000000000000003.res.json'; aside = held.rename(self.root / 'held'); end = time.time() + 20
+            while '2/3 shaders (0 of 1 batches' not in self.log.getvalue() and time.time() < end: time.sleep(.02)
+            aside.rename(held); return r
+        self.translate = slow; self.run_export(); lines = self.log.getvalue().splitlines()
+        self.assertTrue(any(l.startswith('progress: translating 3 shaders: 2/3 shaders (0 of 1 batches,') for l in lines), lines)
+        self.assertTrue(any(l.startswith('progress: translating 3 shaders: 3/3 shaders (1 of 1 batches,') for l in lines), lines)
+
+    def test_the_last_pass_reports_its_progress(self):   # without fork (Windows) it goes shader by shader, for minutes in a big game
+        self.shader_count = 2; self.run_export(); lines = self.log.getvalue().splitlines()
+        self.assertIn('progress: finishing 2 shaders: 0/2 shaders', lines); self.assertTrue(any(l.startswith('progress: finishing 2 shaders: 2/2 shaders (') for l in lines), lines)
+
     def test_every_progress_line_means_something_to_the_porter(self):   # the porter reads these lines: a line it cannot read is a lost count
         sys.path.insert(0, str(ROOT))
         from porter.pipeline import shader_progress

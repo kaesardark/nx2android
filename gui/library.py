@@ -11,9 +11,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDia
 
 from porter import config
 from gui import theme
-from gui.cards import GAME, Covers, Hero
-from gui.common import LANGUAGES, hms, path_row, size
-from gui.i18n import genre, language, tr
+from gui.cards import GAME, Covers, Grid, Hero
+from gui.common import LANGUAGES, hms, log_line, path_row, size
+from gui.i18n import genre, language, number, stage, step, tr
 from gui.runner import Porter, call_json
 
 STATUS = {'ready': ('playable', theme.GREEN), 'mine': ('works for you', theme.GREEN), 'partial': ('partly works', theme.AMBER), 'try': ('can be tried', theme.BLUE),
@@ -36,7 +36,7 @@ class LibraryTab(QWidget):
     def __init__(self, win):
         super().__init__()
         self.win, self.rows, self.game, self.plan, self.result, self.asked, self.scans, self.missing, self.error, self.building = win, [], None, None, None, 0, 0, [], '', ''
-        self.t0, self.cancelled, self.last_red, self.todo, self.fetching, self.whole, self.tried = 0, False, '', [], False, False, set()
+        self.t0, self.cancelled, self.last_red, self.todo, self.fetching, self.whole, self.tried, self.stages = 0, False, '', [], False, False, set(), 0
         self.porter = Porter(self); self.porter.event.connect(self.on_event); self.porter.finished.connect(self.on_finished)
         v = QVBoxLayout(self); v.setContentsMargins(18, 14, 14, 12); v.setSpacing(10); v.addLayout(self._bar())
         split = QSplitter(Qt.Horizontal); split.setHandleWidth(14); split.setChildrenCollapsible(False); split.addWidget(self._grid()); split.addWidget(self._page()); split.setStretchFactor(0, 1); split.setStretchFactor(1, 0)
@@ -57,14 +57,14 @@ class LibraryTab(QWidget):
 
     def _grid(self):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0)
-        g = self.grid = QListWidget(); g.setObjectName('games'); g.setViewMode(QListWidget.IconMode); g.setResizeMode(QListWidget.Adjust); g.setMovement(QListWidget.Static); g.setUniformItemSizes(True)
+        g = self.grid = Grid(); g.setObjectName('games'); g.setViewMode(QListWidget.IconMode); g.setResizeMode(QListWidget.Adjust); g.setMovement(QListWidget.Static); g.setUniformItemSizes(True)
         g.setSelectionMode(QAbstractItemView.SingleSelection); g.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel); g.setMouseTracking(True); g.setMinimumWidth(230); g.setAccessibleName(tr('Library'))
         self.covers = Covers(g, {k: (tr(t), c) for k, (t, c) in STATUS.items()}); g.setItemDelegate(self.covers); g.itemSelectionChanged.connect(self.selected); g.itemDoubleClicked.connect(lambda _: self.go.setFocus()); v.addWidget(g, 1)
         self.note = muted(QLabel('')); self.note.setTextFormat(Qt.PlainText); self.zoom = QSlider(Qt.Horizontal); self.zoom.setRange(112, 232); self.zoom.setValue(self.covers.side); self.zoom.setFixedWidth(120)
         self.zoom.setToolTip(tr('Cover size')); self.zoom.setAccessibleName(tr('Cover size')); self.zoom.valueChanged.connect(self.resize_covers)
         h = QHBoxLayout(); h.addWidget(self.note, 1); h.addWidget(self.zoom, 0, Qt.AlignTop); v.addLayout(h); return w
 
-    def resize_covers(self, side): self.covers.set_side(side); self.grid.doItemsLayout()
+    def resize_covers(self, side): self.grid.want = side; self.grid.fit()
 
     def _page(self):
         self.page = QFrame(); self.page.setObjectName('page'); self.page.setMinimumWidth(390); self.page.setMaximumWidth(560); outer = QVBoxLayout(self.page); outer.setContentsMargins(0, 0, 0, 6); outer.setSpacing(0)
@@ -83,7 +83,7 @@ class LibraryTab(QWidget):
         form = QFormLayout(); form.setSpacing(8); self.driver, self.language, self.mode = QComboBox(), QComboBox(), QComboBox()
         for c in (self.driver, self.language, self.mode): c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); c.setMinimumContentsLength(12)
         self.driver.currentIndexChanged.connect(lambda _: self.why_driver())
-        for code, name in LANGUAGES: self.language.addItem(name, code)
+        for code, name in LANGUAGES: self.language.addItem(tr(name), code)
         for text, val in (('Docked (1080p)', 'docked'), ('Handheld (720p, faster)', 'handheld')): self.mode.addItem(tr(text), val)
         self.why, self.no_lang, self.mode_note = (muted(QLabel('')) for _ in range(3)); self.no_lang.hide(); self.mode_note.hide(); self.mode.currentIndexChanged.connect(lambda _: self.check_mode()); self.language.currentIndexChanged.connect(lambda _: self.check_language())
         form.addRow(tr('Driver'), self.driver); form.addRow(self.why); form.addRow(tr('Game language'), self.language); form.addRow(self.no_lang); form.addRow(tr('Mode'), self.mode); form.addRow(self.mode_note); o.addLayout(form)
@@ -336,7 +336,7 @@ class LibraryTab(QWidget):
         self.go.setText(tr('Build') if not g or g['status'] in ('ready', 'partial', 'mine') or g['android'] == 'playable' else tr('Try'))
         self.go.setEnabled(bool(g and g['base'] and self.plan) and not run and not self.missing); self.go.setVisible(bool(g and g['base']))
         self.stop.setVisible(run); self.open.setVisible(bool(g and g['state'].get('apk'))); self.replace.setVisible(self.install.isChecked())
-        for w in (self.ask, self.rep): w.setEnabled(not run)
+        for w in (self.ask, self.rep, self.opts, self.target): w.setEnabled(not run)   # a build goes on with what it was started with
 
     def build(self, _=False):
         if not config.load()['keys']: self.tell(tr('Set prod.keys first.')); self.set_btn.setChecked(True); return
@@ -347,7 +347,7 @@ class LibraryTab(QWidget):
         for m, b in self.mods:
             if b.isEnabled() and b.isChecked(): args += ['--mod', m['spec']]
         if self.install.isChecked(): args += ['--install', '--launch'] + (['--replace-signer'] if self.replace.isChecked() else [])
-        self.building, self.last_red, self.cancelled, self.t0 = g['name'], '', False, time.time()
+        self.building, self.last_red, self.cancelled, self.t0, self.stages = g['name'], '', False, time.time(), 0
         self.log.clear(); self.tell(f'{g["name"]}: {tr("starting…")}'); self.prog.setVisible(True); self.prog.setRange(0, 0)
         self.porter.start(args); self.buttons()
 
@@ -356,14 +356,16 @@ class LibraryTab(QWidget):
     def on_event(self, ev):
         e = ev.get('ev')
         if e in ('stage', 'step', 'progress'):
-            count = f'[{ev["k"]}/{ev["n"]}] ' if ev.get('k') and ev.get('n') else ''
-            self.tell(f'{self.building}: {count}{ev.get("name", "")}' + (f', {ev["step"]}' if ev.get('step') else '') + (f' ({tr("{time} left", time=hms(ev["eta"]))})' if ev.get('eta') else ''))
+            if ev.get('n'): self.stages = ev['n']   # only a stage's first event has it
+            count = f'[{ev["k"]}/{self.stages}] ' if ev.get('k') and self.stages else ''; of = size if ev.get('unit') == 'B' else number; done, total = ev.get('done'), ev.get('total')
+            parts = [stage(ev.get('name', '')), step(ev.get('step') or ''), tr('{done} of {total}', done=of(done), total=of(total)) if total and done is not None else '']
+            self.tell(f'{self.building}\n{count}' + ', '.join(filter(None, parts)) + (f' ({tr("{time} left in this step", time=hms(ev["eta"]))})' if ev.get('eta') else ''))
             if ev.get('frac') is not None: self.prog.setRange(0, 1000); self.prog.setValue(int(ev['frac'] * 1000))
             else: self.prog.setRange(0, 0)
         elif e == 'say':
             msg = ev.get('msg', ''); red = msg.startswith('[RED] ')
             if red: self.last_red = msg.removeprefix('[RED] ')
-            self.log.appendHtml(f'<span style="color:{RED if red else "inherit"}">{html.escape(msg.removeprefix("[RED] ")).replace(chr(10), "<br>")}</span>')
+            self.log.appendHtml(log_line(msg))
 
     def on_finished(self, code):
         took = hms(time.time() - self.t0); self.prog.setVisible(False)
