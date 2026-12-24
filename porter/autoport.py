@@ -42,6 +42,10 @@ def settings(device, g, ap):
     return out
 
 
+def tested_mode(g, ap):   # 'handheld' for a listed game its profile runs in that mode, else ''
+    return 'handheld' if g and g.get('op_mode', '') == 'handheld' or ap and ap.settings.get('docked') == '0' else ''
+
+
 def driver_for(device, g, ap):
     page = g.dir / 'README.md' if g else None
     return drivers.choose(device.gpu, ap.get('vulkan_driver') if ap else '', page.read_text(encoding='utf-8') if page and page.is_file() else '')
@@ -51,7 +55,7 @@ def plan(game, device):
     """What a build of this game for this device would use, before it runs"""
     g, ap = profiles.by_title(int(game.tid, 16))
     return dict(title_id=game.tid, listed=bool(ap), device=device.as_dict(), driver=driver_for(device, g, ap).as_dict(), drivers=[dict(id=drivers.SYSTEM, name='')] + [dict(id=b.id, name=drivers.title(b.id)) for b in drivers.fits(device.gpu)],
-                settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid), languages=covers.languages(game.tid))
+                settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid), languages=covers.languages(game.tid), tested_mode=tested_mode(g, ap))
 
 
 def art(g):   # a wide picture of a listed game: the one its page (README.md) shows, '' without one

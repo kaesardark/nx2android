@@ -47,15 +47,16 @@ RU = {
     'No better driver is known for {gpu}.': 'Для {gpu} лучший драйвер неизвестен.',
     'nx2android tested this game on {gpu} with: {what}. Try that one if the picture is wrong.': 'В nx2android эту игру проверяли на {gpu} с драйвером: {what}. Если картинка с ошибками, попробуйте его.',
     'The game was tested with Turnip, which runs on Adreno only: it may draw wrongly here.': 'Игру проверяли с Turnip, а он работает только на Adreno: здесь возможны ошибки картинки.',
+    'nx2android tested this game in handheld mode. Choose that one if it is slow or the picture is wrong.':
+        'В nx2android эту игру проверяли в портативном режиме. Выберите его, если она тормозит или картинка неправильная.',
     'The base game does not have this language. Unless an update adds it, the game is built in English or its first language.':
         'В самой игре этого языка нет. Если его не добавляет обновление, игра соберётся на английском или на первом из её языков.',
-    'As recommended': 'Как рекомендовано', 'Docked (1080p)': 'Док-режим (1080p)', 'Handheld (720p, faster)': 'Портативный (720p, быстрее)',
-    'recommended here: handheld': 'здесь рекомендован портативный',
+    'Docked (1080p)': 'Док-режим (1080p)', 'Handheld (720p, faster)': 'Портативный (720p, быстрее)',
     'None found in the game\'s folder.': 'В папке игры не найдены.', 'Put the game in a folder of its own to use mods.': 'Чтобы подключать моды, положите игру в отдельную папку.',
     "replaces the game's executable: not supported": 'заменяет исполняемый файл игры: не поддерживается', 'unpack this archive into the game\'s folder first': 'сначала распакуйте архив в папку игры',
     'cannot be read: {why}': 'не читается: {why}', 'translation': 'перевод',
     'Install and start on the device': 'Установить и запустить на устройстве', 'Replace an app signed with another key': 'Заменить приложение с другой подписью', 'Deletes its saves.': 'Его сохранения удалятся.',
-    'Build': 'Собрать', 'Try': 'Попробовать', 'Cancel': 'Отмена', 'Open folder': 'Открыть папку', 'Save report…': 'Сохранить отчёт…',
+    'Build': 'Собрать', 'Try': 'Попробовать', 'Stop the build': 'Остановить', 'Open folder': 'Открыть папку', 'Save report…': 'Сохранить отчёт…',
     'How does it run?': 'Как она работает?', 'Works': 'Работает', 'Has problems': 'С проблемами', 'Does not start': 'Не запускается',
     'Folder for the report': 'Папка для отчёта', 'Report saved: {file}. It holds logs and the profile, no keys or game files.': 'Отчёт сохранён: {file}. В нём журналы и профиль, без ключей и файлов игры.',
     # the build

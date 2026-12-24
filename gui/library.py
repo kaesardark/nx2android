@@ -71,8 +71,8 @@ class LibraryTab(QWidget):
         inner = QWidget(); inner.setObjectName('pageBody'); body = QVBoxLayout(inner); body.setContentsMargins(0, 0, 0, 0); self.hero = Hero(); body.addWidget(self.hero); v = QVBoxLayout(); v.setContentsMargins(20, 6, 20, 14); v.setSpacing(12); body.addLayout(v)
         self.about = QLabel(''); self.about.setWordWrap(True); self.about.setTextFormat(Qt.RichText); self.about.setTextInteractionFlags(Qt.TextSelectableByMouse); v.addWidget(self.about)
         h = QHBoxLayout(); self.go = QPushButton(tr('Build')); self.go.clicked.connect(self.build)
-        self.stop = QPushButton(tr('Cancel')); self.stop.clicked.connect(self.cancel); self.open = QPushButton(tr('Open folder')); self.open.clicked.connect(self.open_out)
-        h.addWidget(self.go, 1); h.addWidget(self.stop); h.addWidget(self.open); v.addLayout(h)
+        self.open = QPushButton(tr('Open folder')); self.open.clicked.connect(self.open_out)
+        h.addWidget(self.go, 1); h.addWidget(self.open); v.addLayout(h)
         self.ask = QGroupBox(tr('How does it run?')); h = QHBoxLayout(self.ask); h.setContentsMargins(0, 6, 0, 0); self.verdicts = {}
         for text, val in (('Works', 'works'), ('Has problems', 'issues'), ('Does not start', 'fails')):
             b = self.verdicts[val] = QPushButton(tr(text)); b.setCheckable(True); b.clicked.connect(lambda _=False, x=val: self.verdict(x)); h.addWidget(b)
@@ -84,9 +84,9 @@ class LibraryTab(QWidget):
         for c in (self.driver, self.language, self.mode): c.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); c.setMinimumContentsLength(12)
         self.driver.currentIndexChanged.connect(lambda _: self.why_driver())
         for code, name in LANGUAGES: self.language.addItem(name, code)
-        for text, val in (('As recommended', ''), ('Docked (1080p)', 'docked'), ('Handheld (720p, faster)', 'handheld')): self.mode.addItem(tr(text), val)
-        self.why, self.no_lang = muted(QLabel('')), muted(QLabel('')); self.no_lang.hide(); self.language.currentIndexChanged.connect(lambda _: self.check_language())
-        form.addRow(tr('Driver'), self.driver); form.addRow(self.why); form.addRow(tr('Game language'), self.language); form.addRow(self.no_lang); form.addRow(tr('Mode'), self.mode); o.addLayout(form)
+        for text, val in (('Docked (1080p)', 'docked'), ('Handheld (720p, faster)', 'handheld')): self.mode.addItem(tr(text), val)
+        self.why, self.no_lang, self.mode_note = (muted(QLabel('')) for _ in range(3)); self.no_lang.hide(); self.mode_note.hide(); self.mode.currentIndexChanged.connect(lambda _: self.check_mode()); self.language.currentIndexChanged.connect(lambda _: self.check_language())
+        form.addRow(tr('Driver'), self.driver); form.addRow(self.why); form.addRow(tr('Game language'), self.language); form.addRow(self.no_lang); form.addRow(tr('Mode'), self.mode); form.addRow(self.mode_note); o.addLayout(form)
         self.mods_box = QGroupBox(tr('Translations and mods')); self.mods_lay = QVBoxLayout(self.mods_box); self.mods_lay.setContentsMargins(0, 4, 0, 0); o.addWidget(self.mods_box); self.mods = []
         self.install = QCheckBox(tr('Install and start on the device')); self.install.setChecked(True); self.install.toggled.connect(lambda _: self.buttons()); o.addWidget(self.install)
         self.replace = QCheckBox(tr('Replace an app signed with another key')); self.replace.setToolTip(tr('Deletes its saves.')); o.addWidget(self.replace); v.addWidget(self.opts)
@@ -97,7 +97,8 @@ class LibraryTab(QWidget):
     def _strip(self):   # what runs, or how it ended; hidden until there is something to say
         self.strip = QFrame(); self.strip.setObjectName('strip'); h = QHBoxLayout(self.strip); h.setContentsMargins(14, 7, 8, 7); self.step = QLabel(''); self.step.setWordWrap(True); self.step.setTextFormat(Qt.PlainText)
         self.prog = QProgressBar(); self.prog.setRange(0, 1000); self.prog.setTextVisible(False); self.prog.setVisible(False); self.log_btn = QPushButton(tr('Log')); self.log_btn.setCheckable(True)
-        h.addWidget(self.step, 2); h.addWidget(self.prog, 1); h.addWidget(self.log_btn); self.strip.setVisible(False); return self.strip
+        self.stop = QPushButton(tr('Stop the build')); self.stop.clicked.connect(self.cancel); self.stop.setVisible(False)   # here, not on the game's page: it stays in sight whatever game or page is open
+        h.addWidget(self.step, 2); h.addWidget(self.prog, 1); h.addWidget(self.stop); h.addWidget(self.log_btn); self.strip.setVisible(False); return self.strip
 
     def tell(self, text): self.step.setText(text); self.strip.setVisible(True)
 
@@ -296,18 +297,21 @@ class LibraryTab(QWidget):
         call_json(self, ['plan', self.game['title_id'], '--for', self.target.currentData(), '--json'], got)
 
     def show_plan(self):
-        self.driver.clear(); self.check_language()
+        self.driver.clear(); self.check_language(); self.check_mode()
         if not self.plan: self.why.setText(self.error); return
         d = self.plan['driver']; own = tr("the device's own driver")
         self.driver.addItem(tr('Automatic: {name}', name=d['name'] or own), '')
         for b in self.plan['drivers']: self.driver.addItem(b['name'] or own, b['id'])
-        self.mode.setItemText(0, tr('As recommended') + (f' ({tr("recommended here: handheld")})' if self.plan['settings'].get('docked') == '0' else ''))
         if [m['spec'] for m in self.plan['mods']] != [m['spec'] for m, _ in self.mods] or not self.mods: self.show_mods(self.plan['mods'])
 
     def check_language(self):   # before the build, that the game does not have the chosen language
         have, want = (self.plan or {}).get('languages') or [], self.language.currentData() or ''; lacks = bool(have and want) and want.split('-')[0] not in [c.split('-')[0] for c in have]
         self.no_lang.setVisible(lacks)
         if lacks: self.no_lang.setText(tr('The base game does not have this language. Unless an update adds it, the game is built in English or its first language.')); self.no_lang.setStyleSheet(f'color: {theme.AMBER}')
+
+    def check_mode(self):   # docked is every game's default; some of the list were tested in handheld
+        other = (self.plan or {}).get('tested_mode') == 'handheld' and self.mode.currentData() == 'docked'; self.mode_note.setVisible(other)
+        if other: self.mode_note.setText(tr('nx2android tested this game in handheld mode. Choose that one if it is slow or the picture is wrong.'))
 
     def why_driver(self):
         if not self.plan or self.driver.currentData(): self.why.setText(''); return

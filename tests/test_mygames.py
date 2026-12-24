@@ -145,6 +145,7 @@ class Plan(Base):
         dev = devices.Device('n', 'N', 'Adreno 740', preset={'docked': '0'}); prof = lambda **s: SimpleNamespace(settings=s, env=[]); g = lambda **k: SimpleNamespace(get=lambda n, d='': k.get(n, d))
         self.assertEqual(autoport.settings(dev, None, None), {'docked': '0'}); self.assertEqual(autoport.settings(dev, g(), prof(docked='1')), {})
         self.assertEqual(autoport.settings(dev, g(op_mode='1'), prof()), {}); self.assertEqual(autoport.settings(devices.by_id('rp6'), g(), prof()), {})
+        for x, p, m in ((None, None, ''), (g(), prof(docked='1'), ''), (g(), prof(docked='0'), 'handheld'), (g(op_mode='handheld'), prof(), 'handheld')): self.assertEqual(autoport.tested_mode(x, p), m)
 
     def test_a_shipped_game_uses_its_page(self):
         p = autoport.plan(SimpleNamespace(tid='01007300020FA000', home=None), devices.by_id('rp6'))

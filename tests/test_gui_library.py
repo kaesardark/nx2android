@@ -102,9 +102,21 @@ class Library(unittest.TestCase):
             with patch.object(library.QFileDialog, 'getOpenFileName', return_value=(f'/f/{want}.zip', '')): row[0].click()
             self.assertEqual((config.load()['firmware'], self.calls[-1]), (f'/f/{want}.zip', ['firmware', f'/f/{want}.zip', '--json'])); self.assertIn(want, t.fw.text()); self.assertFalse(t.fw.isHidden())
 
+    def test_a_build_can_be_stopped_from_the_strip_on_any_page(self):
+        t = self.tab(); self.assertTrue(t.stop.isHidden()); self.assertIs(t.stop.parent(), t.strip)
+        with patch.object(t.porter, 'start'), patch.object(t.porter, 'running', return_value=True), patch.object(t.porter, 'cancel') as c:
+            t.build(); self.assertFalse(t.stop.isHidden() or t.strip.isHidden()); t.set_btn.setChecked(True); t.grid.setCurrentRow(1); self.assertFalse(t.stop.isHidden() or t.strip.isHidden()); t.stop.click(); c.assert_called_once()
+        t.on_finished(1); self.assertTrue(t.stop.isHidden()); self.assertIn('отменено', t.step.text())
+
     def test_a_stopped_build_is_tidied_up(self):
         t = self.tab(); self.assertEqual(self.calls.count(['tidy', '--json']), 1); t.building, t.t0, t.cancelled = 'Wolf', 0, False; t.on_finished(1); self.assertEqual(self.calls.count(['tidy', '--json']), 1)
         t.cancelled = True; t.on_finished(1); self.assertEqual(self.calls.count(['tidy', '--json']), 2)
+
+    def test_docked_is_the_default_and_a_game_tested_in_handheld_says_so(self):
+        t = self.tab(); self.assertEqual(t.mode.currentData(), 'docked'); self.assertTrue(t.mode_note.isHidden())
+        with patch.object(t.porter, 'start') as start: t.build(); a = start.call_args[0][0]; self.assertEqual(a[a.index('--mode') + 1], 'docked')
+        t.plan['tested_mode'] = 'handheld'; t.show_plan(); self.assertFalse(t.mode_note.isHidden()); self.assertEqual(t.mode.currentData(), 'docked')
+        t.mode.setCurrentIndex(1); self.assertTrue(t.mode_note.isHidden()); self.assertEqual(t.mode.currentData(), 'handheld')
 
     def test_a_language_the_game_lacks_is_said_before_the_build(self):
         t = self.tab(); t.plan['languages'] = ['en-US', 'ja', 'pt-BR']; pick = lambda c: (t.language.setCurrentIndex(t.language.findData(c)), t.no_lang.isHidden())[1]
