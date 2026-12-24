@@ -101,7 +101,8 @@ def load(spec, title_id):
         with z: files = _members(z)
         mod.zip = p; names = list(files)
     elif p.is_dir():
-        files = None; names = [Path(r, f).relative_to(p).as_posix() for r, _, fs in os.walk(p) for f in fs]
+        top, p = p, p.parent if p.name.casefold() in ('romfs', 'exefs') else p   # the romfs or exefs folder itself: the mod is what holds it, and nothing else in there
+        files = None; names = [Path(r, f).relative_to(p).as_posix() for r, _, fs in os.walk(top) for f in fs]
     else: raise BuildError(f'--mod: not a file or folder: {p}')
     real = {n: n for n in names}   # a path below the picked folder -> its path in the mod
     if sub:
