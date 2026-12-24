@@ -351,7 +351,7 @@ class PortTab(QWidget):
 # ---------------- Setup ----------------
 class SetupTab(QWidget):
     FIELDS = [('keys', 'prod.keys', 'file'), ('ndk', 'Android NDK folder', 'dir'), ('dotnet', 'dotnet', 'file'), ('adb', 'adb', 'file'),
-              ('out', 'Default output folder', 'dir'), ('firmware', 'Firmware folder', 'dir'), ('device', 'Device (adb serial)', 'text')]
+              ('out', 'Default output folder', 'dir'), ('firmware', 'Firmware folder or .zip', 'dir'), ('device', 'Device (adb serial)', 'text')]
 
     def __init__(self, win):
         super().__init__()
@@ -375,7 +375,7 @@ class SetupTab(QWidget):
         for key, label, kind in self.FIELDS:
             e = QLineEdit(); self.edits[key] = e
             e.setPlaceholderText({'ndk': 'found automatically', 'dotnet': 'found automatically', 'adb': 'found automatically', 'out': 'the game folder', 'firmware': "your console's system .nca files, for games that read system data", 'device': 'the only connected device'}.get(key, ''))
-            f.addRow(label, e if kind == 'text' else path_row(e, lambda _=False, k=key, kd=kind: self.pick(k, kd)))
+            f.addRow(label, e if kind == 'text' else path_row(e, lambda _=False, k=key, kd=kind: self.pick(k, kd), *((lambda _=False: self.pick('firmware', 'file'), 'ZIP…') if key == 'firmware' else ())))
         row = QHBoxLayout(); save = QPushButton('Save and check'); save.clicked.connect(self.save); row.addStretch(1); row.addWidget(save)
         f.addRow('', row)
         v.addWidget(s); v.addStretch(1)

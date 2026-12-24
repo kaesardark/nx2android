@@ -7,8 +7,10 @@ RU = {
     'Library': 'Библиотека', 'Port': 'Вручную', 'Games': 'Список', 'Saves': 'Сохранения', 'Setup': 'Инструменты',
     # first-run settings
     'Your console and games': 'Ваша приставка и игры', 'Settings': 'Настройки',
-    'prod.keys of your console': 'prod.keys вашей приставки', 'Firmware folder (.nca)': 'Папка прошивки (.nca)', 'Game folders': 'Папки с играми',
+    'prod.keys of your console': 'prod.keys вашей приставки', 'Firmware (.nca)': 'Прошивка (.nca)', 'Game folders': 'Папки с играми',
     'optional: only some games read it': 'необязательно: нужна только некоторым играм', 'Add…': 'Добавить…', 'Remove': 'Убрать', 'Browse…': 'Обзор…',
+    '{n} firmware files found.': 'Найдено файлов прошивки: {n}.', 'No firmware files (.nca) here.': 'Файлов прошивки (.nca) здесь нет.',
+    'This is not a folder or a ZIP archive that can be opened.': 'Это не папка и не ZIP-архив, который можно открыть.',
     'Keys, firmware and games stay on this computer.': 'Ключи, прошивка и игры остаются на этом компьютере.',
     'Still missing: {what}.': 'Ещё не хватает: {what}.', 'Download tools': 'Скачать инструменты',
     'Descriptions and pictures': 'Описания и картинки',

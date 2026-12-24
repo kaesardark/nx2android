@@ -57,8 +57,8 @@ def _parser():
     po.add_argument('--pipelines', default=None, metavar='FILE',
                     help='a starter list of pipelines to build before they are met (vk_pipelines.seed.bin in the data pack): the distinct records of other runs, '
                          'made by devtools/pipeline_seed.py from devices\' vk_pipelines.bin; the app\'s own record still grows as it plays')
-    po.add_argument('--firmware', default=None, metavar='DIR',
-                    help="a folder of your console's system content files (.nca: its firmware dump, NAND SYSTEM Contents/registered) for a game that reads system data "
+    po.add_argument('--firmware', default=None, metavar='DIR|ZIP',
+                    help="a folder, or a .zip, of your console's system content files (.nca: its firmware dump, NAND SYSTEM Contents/registered) for a game that reads system data "
                          "(android.tsv sysdata: Mario Kart 8 Deluxe's Mii heads come from MiiModel); never shipped with the tool (default: the configured one)")
     po.add_argument('--vercode-offset', type=int, default=None, metavar='N',
                     help='add N (0-65535) to the APK\'s versionCode, so a rebuild of the same game version installs over a build with a higher one and keeps its saves '
@@ -108,6 +108,7 @@ def _parser():
     hs.add_argument('--jobs', type=int, default=os.cpu_count() or 8); hs.add_argument('--json', action='store_true')
     lb = sub.add_parser('library', help='the games in your game folders (porter config games), with their updates and DLC, and whether each can be built')
     tg = sub.add_parser('targets', help='the devices the library builds for'); tg.add_argument('--connected', action='store_true', help='the connected device instead')
+    fw = sub.add_parser('firmware', help='how many system content files (.nca) a firmware folder or .zip holds'); fw.add_argument('path', nargs='?', help='default: the configured one'); fw.add_argument('--json', action='store_true', help='one JSON object')
     pl = sub.add_parser('plan', help="what a library build of a game would use: the driver and why, the device's settings, the mods in the game's folder")
     bd = sub.add_parser('build', help="build a game of the library for a device: porter port with the plan's driver and settings, updates and DLC from any subfolder; a game without a profile is tried")
     vd = sub.add_parser('verdict', help='say how the last build of a game runs; a game without a profile keeps the one it was built with'); rp = sub.add_parser('report', help="a .zip of a game's build logs and profile, without keys or game files")
@@ -362,6 +363,15 @@ def cmd_info(a):
     return _quiet(a, go, lambda r: print(f'{r["name"]}: ' + (f'from {", ".join(r["info"]["sources"])}' if r['info'] else 'not known') + (f' ({r["warning"]})' if r['warning'] else '')))
 
 
+def cmd_firmware(a):
+    from porter import config, firmware
+    from porter.upstream import BuildError
+    def go():
+        if not (p := a.path or config.load()['firmware']): raise BuildError('no firmware set: porter config firmware <folder or .zip>')
+        return dict(path=str(p), files=firmware.count(Path(p).expanduser()))
+    return _quiet(a, go, lambda o: print(f'{o["files"]} .nca files in {o["path"]}'))
+
+
 def cmd_targets(a):
     from porter import autoport, devices
     return _quiet(a, lambda: [d.as_dict() for d in ([autoport.connected(a.device)] if a.connected else devices.DEVICES)],
@@ -404,4 +414,4 @@ def main(argv):
     if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')   # game names and progress bars on a Windows console
     a = _parser().parse_args(argv)
     return {'doctor': cmd_doctor, 'profiles': cmd_profiles, 'inspect': cmd_inspect, 'port': cmd_port, 'install': cmd_install, 'devices': cmd_devices, 'tools': cmd_tools, 'config': cmd_config, 'saves': cmd_saves, 'driver': cmd_driver, 'host': cmd_driver,
-            'library': cmd_library, 'targets': cmd_targets, 'plan': cmd_plan, 'build': cmd_build, 'verdict': cmd_verdict, 'report': cmd_report, 'info': cmd_info}[a.cmd](a)
+            'library': cmd_library, 'targets': cmd_targets, 'firmware': cmd_firmware, 'plan': cmd_plan, 'build': cmd_build, 'verdict': cmd_verdict, 'report': cmd_report, 'info': cmd_info}[a.cmd](a)

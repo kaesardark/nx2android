@@ -106,9 +106,10 @@ class LibraryTab(QWidget):
         head = lambda t: (l := QLabel(tr(t)), f := l.font(), f.setPixelSize(19), f.setWeight(QFont.DemiBold), l.setFont(f), v.addWidget(l))
         def form(): f = QFormLayout(); f.setSpacing(9); f.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow); v.addLayout(f); return f
         head('Your console and games'); f = form()
-        for key, label, hint in (('keys', 'prod.keys of your console', ''), ('firmware', 'Firmware folder (.nca)', 'optional: only some games read it')):
+        for key, label, hint in (('keys', 'prod.keys of your console', ''), ('firmware', 'Firmware (.nca)', 'optional: only some games read it')):
             e = self.edits[key] = QLineEdit(); e.setPlaceholderText(tr(hint) if hint else ''); e.editingFinished.connect(lambda k=key: self.save_path(k))
-            w = path_row(e, lambda _=False, k=key: self.pick(k)); w.findChild(QPushButton).setText(tr('Browse…')); f.addRow(tr(label), w)
+            w = path_row(e, lambda _=False, k=key: self.pick(k), *((self.pick_zip, 'ZIP…') if key == 'firmware' else ())); w.findChild(QPushButton).setText(tr('Browse…')); f.addRow(tr(label), w)
+        self.fw = muted(QLabel('')); self.fw.hide(); f.addRow('', self.fw)
         self.roots = QListWidget(); self.roots.setFixedHeight(84); add, rem = QPushButton(tr('Add…')), QPushButton(tr('Remove')); add.clicked.connect(self.add_root); rem.clicked.connect(self.remove_root)
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); b = QVBoxLayout(); b.addWidget(add); b.addWidget(rem); b.addStretch(1); h.addWidget(self.roots, 1); h.addLayout(b); f.addRow(tr('Game folders'), w)
         self.need = muted(QLabel('')); self.tools_btn = QPushButton(tr('Download tools')); self.tools_btn.clicked.connect(self.get_tools); h = QHBoxLayout(); h.addWidget(self.need, 1); h.addWidget(self.tools_btn); v.addLayout(h)
@@ -137,7 +138,9 @@ class LibraryTab(QWidget):
     def save_path(self, key):
         v = self.edits[key].text().strip()
         if v == config.load()[key]: return
-        config.set_value(key, v); self.show_need(); self.scan()
+        config.set_value(key, v); self.show_need()
+        if key == 'firmware': self.check_firmware()
+        else: self.scan()
         if self.win: self.win.setup.load()
 
     def save_login(self, key):
@@ -146,8 +149,20 @@ class LibraryTab(QWidget):
 
     def pick(self, key):
         e = self.edits[key]; at = e.text() or str(Path.home())
-        p = QFileDialog.getOpenFileName(self, 'prod.keys', at, 'prod.keys (*.keys);;* (*)')[0] if key == 'keys' else QFileDialog.getExistingDirectory(self, tr('Firmware folder (.nca)'), at)
+        p = QFileDialog.getOpenFileName(self, 'prod.keys', at, 'prod.keys (*.keys);;* (*)')[0] if key == 'keys' else QFileDialog.getExistingDirectory(self, tr('Firmware (.nca)'), at if Path(at).is_dir() else str(Path(at).parent))
         if p: e.setText(p); self.save_path(key)
+
+    def pick_zip(self, _=False):
+        e = self.edits['firmware']; p = QFileDialog.getOpenFileName(self, tr('Firmware (.nca)'), e.text() or str(Path.home()), 'ZIP (*.zip)')[0]
+        if p: e.setText(p); self.save_path('firmware')
+
+    def check_firmware(self):   # says at once when a folder or zip holds no firmware, not at the first build that needs it
+        v = config.load()['firmware']; self.fw.setVisible(False)
+        def got(o, code):
+            if v != config.load()['firmware']: return   # another was chosen meanwhile
+            n = (o or {}).get('files', 0); self.fw.setText(tr('{n} firmware files found.', n=n) if n else tr('No firmware files (.nca) here.') if n == 0 and o and 'error' not in o else tr('This is not a folder or a ZIP archive that can be opened.'))
+            self.fw.setStyleSheet('' if n else f'color: {theme.AMBER}'); self.fw.setVisible(True)
+        if v: call_json(self, ['firmware', v, '--json'], got)
 
     def save_roots(self): config.set_value('games', ' | '.join(self.roots.item(i).text() for i in range(self.roots.count()))); self.show_need(); self.scan()
 

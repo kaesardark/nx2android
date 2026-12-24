@@ -45,6 +45,7 @@ class Library(unittest.TestCase):
             else: done(dict(title_id=args[1], listed=False, device=dict(id=args[3], name='D', gpu='Adreno 740'), driver=dict(build='k', name='Turnip R8', why='maker', tested='KIMCHI', note=''),
                             drivers=[dict(id='system', name=''), dict(id='k', name='Turnip R8')], settings={}, mods=self.mods), 0)
         elif kind == 'info': done(self.info(args[1]), 0)
+        elif kind == 'firmware': done(self.firmware, 0)
         else: done(dict(game(args[1], 'Wolf', 'mine'), file='/r.zip'), 0)
 
     def tab(self, tid=A):
@@ -94,6 +95,12 @@ class Library(unittest.TestCase):
         for g in self.games: g['ask'] = True
         self.info = lambda tid: {'error': 'ScreenScraper: refused'}; t = self.tab(); self.assertEqual(len([c for c in self.calls if c[0] == 'info']), 1); self.assertIn('refused', t.step.text()); self.assertFalse(t.strip.isHidden())
         self.calls.clear(); self.info = lambda tid: dict(game(tid, 'Wolf', 'try'), warning='ScreenScraper: closed'); t = self.tab(); self.assertEqual(len([c for c in self.calls if c[0] == 'info']), 3); self.assertIn('closed', t.step.text())
+
+    def test_a_chosen_firmware_zip_is_saved_and_checked_at_once(self):
+        t = self.tab(); row = [b for b in t.edits['firmware'].parent().findChildren(library.QPushButton) if b.text() == 'ZIP…']; self.assertEqual(len(row), 1); self.assertTrue(t.fw.isHidden())
+        for self.firmware, want in ((dict(files=238), '238'), (dict(files=0), 'здесь нет'), (dict(error='x'), 'не ZIP')):
+            with patch.object(library.QFileDialog, 'getOpenFileName', return_value=(f'/f/{want}.zip', '')): row[0].click()
+            self.assertEqual((config.load()['firmware'], self.calls[-1]), (f'/f/{want}.zip', ['firmware', f'/f/{want}.zip', '--json'])); self.assertIn(want, t.fw.text()); self.assertFalse(t.fw.isHidden())
 
     def test_search_and_filter_hide_covers(self):
         t = self.tab(); hidden = lambda: [t.grid.item(i).isHidden() for i in range(3)]; names = [g['name'] for g in t.rows]; t.search.setText('wol'); self.assertEqual(hidden(), [n != 'Wolf' for n in names])

@@ -7,7 +7,7 @@ import hashlib, importlib.util, json, os, re, shlex, shutil, sys, time, tracebac
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from porter import config, datapack, dumps, fpslocker, install, mods, paths, profiles, product_cache, romfs_pack, toolchain
+from porter import config, datapack, dumps, firmware, fpslocker, install, mods, paths, profiles, product_cache, romfs_pack, toolchain
 from porter.adb import NO_ADB, Adb, AdbError
 from porter.paths import DM, NXNATIVE
 from porter.upstream import BuildError, PROG, android_profile, game, nacp, nsp, profile_guess, say, settings_registry, trinity, uepak
@@ -169,8 +169,8 @@ FONT_STANDARD = 0x0100000000000811   # the title every profile that crashed on A
 def sysdata_needs_firmware(name, ids):   # the error for a profile whose game does not start without the console's standard shared font, when neither --firmware nor --shared-font gives one
     return (f'{name} needs your console\'s firmware, so nothing was ported. At start the game reads the console\'s shared fonts '
             f'({", ".join(f"{t:016x}" for t in ids if t in FONT_TITLES)}), which come from the firmware; Android\'s own font lacks the U+25A1 glyph it looks up, '
-            'so without them the game crashes at start. Set the folder of your firmware dump (its .nca files): in the app, Setup tab, Settings, Firmware folder, '
-            'then Save and check; on the command line, porter config firmware <folder> once, or --firmware <folder> for this port. '
+            'so without them the game crashes at start. Set your firmware dump (the folder with its .nca files, or a .zip of it): in the app, Setup tab, Settings, Firmware folder, '
+            'then Save and check; on the command line, porter config firmware <folder or .zip> once, or --firmware <folder or .zip> for this port. '
             'Or give --shared-font <ttf> with a font that has U+25A1')
 
 VERCODE_OFFSET_MAX = 65535   # Switch versions are 65536 apart (v65536, v131072): a rebuild of one, offset by this much at most, stays below the next one's port
@@ -364,7 +364,7 @@ class Port:
         if o.aspect and not aspect_ratio(o.aspect): raise BuildError(f'--aspect {o.aspect}: give the picture\'s width:height, such as 21:9')
         if fw := o.firmware or self.cfg.get('firmware'):
             o.firmware = Path(fw).expanduser().resolve()
-            if not o.firmware.is_dir(): raise BuildError(f'--firmware: not a folder: {o.firmware}')
+            firmware.check(o.firmware)
         keys = o.keys or self.cfg.get('keys')
         if not keys: raise BuildError('no prod.keys: give -k / --keys, or set it once with `porter config keys <path>`')
         o.keys = Path(keys).expanduser().resolve()
@@ -614,9 +614,9 @@ class Port:
         if not self.o.firmware:
             say(f'[RED] {sysdata_no_firmware(self.g.get("name", self.g.id), ids)}')
             return None
-        PROG.stage('extract system data')
+        PROG.stage('extract system data'); dump = firmware.folder(self.o.firmware)   # a zip is unpacked here, the first time
         for t in ids:
-            nsp.run([nx, self.o.keys, '--sysdata', self.o.firmware, f'{t:016x}', out / f'{t:016x}'], self.logs / 'sysdata.log', env=self.env)
+            nsp.run([nx, self.o.keys, '--sysdata', dump, f'{t:016x}', out / f'{t:016x}'], self.logs / 'sysdata.log', env=self.env)
         PROG.end(f'{need} from {self.o.firmware}')
         return out
 

@@ -47,13 +47,13 @@ A few antivirus engines may flag `nx2kami.exe` (on VirusTotal, 3 of 69 flagged v
 
 The app opens here: your games as a wall of covers, and the chosen one's page beside it. It speaks Russian on a Russian system, English otherwise.
 
-1. Once, in **Settings**: choose your **prod.keys**, the folders that hold your games, and, if you have it, your console's firmware folder. Subfolders are read too, so updates, DLC and translations can lie in folders of their own inside the game's folder.
+1. Once, in **Settings**: choose your **prod.keys**, the folders that hold your games, and, if you have it, your console's firmware (a folder with its `.nca` files, or a `.zip` of it; only a few games read it). Subfolders are read too, so updates, DLC and translations can lie in folders of their own inside the game's folder.
 2. **Build for**: choose your device, or **The connected device**.
 3. Choose a game (search, a filter and the cover size are above and below the covers). Its page shows its status, the driver the build will use and why, and the translations and mods found in the game's folder. Tick the ones you want; updates and DLC always go in.
 4. Click **Build**, or **Try** for a game nx2kami has no profile for. The app installs it and starts it on the device.
 5. Say how it runs. A game that works, or works with problems, keeps its profile in your nx2kami folder, also after an app update. For one that does not, **Save report…** makes a `.zip` with the logs and the profile, without keys or game files.
 
-Builds go in the folder `_nx2kami` inside your games folder. The game files there are hard links, which take no space; that needs an NTFS drive. On an exFAT drive each game must have a folder of its own.
+Builds go in the folder `_nx2kami` inside your games folder. The game files there are hard links, which take no space; that needs an NTFS drive. On an exFAT drive each game must have a folder of its own. Games on a network drive are first copied to this computer, into `builds` in your nx2kami folder (`%APPDATA%\nx2kami\builds`), and are built there; the copy stays for the next build, and you may delete it.
 
 A game that is 32-bit or draws with Vulkan cannot run, whatever the settings: the list says so after the first try.
 
