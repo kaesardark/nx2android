@@ -16,12 +16,14 @@ KEYS = {
     'turnip': "Mesa's Turnip Vulkan driver (libvulkan_freedreno.so) for profiles with vulkan_driver turnip (empty = tools/turnip)",
     'games': 'folders with your games, for the library (porter library); several are separated by |',
     'target': 'the device library builds are for (porter targets): its id, "connected", or a GPU such as "Adreno 730"',
-    'ss_dev': "ScreenScraper developer id, for the library's descriptions and pictures (porter info)",
+    'igdb_id': "IGDB (Twitch) client id, for the library's descriptions and pictures (porter info)",
+    'igdb_secret': 'IGDB (Twitch) client secret',
+    'ss_dev': 'ScreenScraper developer id, for the same',
     'ss_dev_password': 'ScreenScraper developer password',
     'ss_user': 'ScreenScraper member login (optional: a higher allowance)',
     'ss_password': 'ScreenScraper member password',
 }
-SECRET = ('ss_dev_password', 'ss_password')   # never listed
+SECRET = ('igdb_secret', 'ss_dev_password', 'ss_password')   # never listed
 
 
 def path():

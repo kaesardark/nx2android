@@ -1,5 +1,5 @@
 # The Library tab, where the app opens: the games in the player's folders as a wall of covers (porter library), the chosen one's page with what a build for the device would use
-# (porter plan), the build itself (porter build), and how it went (porter verdict, porter report). What ScreenScraper knows of the games comes one by one (porter info).
+# (porter plan), the build itself (porter build), and how it went (porter verdict, porter report). What IGDB and ScreenScraper know of the games comes one by one (porter info).
 # All of it runs in porter; this file asks and shows.
 import html, os, time
 from pathlib import Path
@@ -13,7 +13,7 @@ from porter import config
 from gui import theme
 from gui.cards import GAME, Covers, Hero
 from gui.common import LANGUAGES, hms, path_row, size
-from gui.i18n import language, tr
+from gui.i18n import genre, language, tr
 from gui.runner import Porter, call_json
 
 STATUS = {'ready': ('playable', theme.GREEN), 'mine': ('works for you', theme.GREEN), 'partial': ('partly works', theme.AMBER), 'try': ('can be tried', theme.BLUE),
@@ -21,6 +21,7 @@ STATUS = {'ready': ('playable', theme.GREEN), 'mine': ('works for you', theme.GR
 ORDER = list(STATUS)
 SHOWN = (('All games', ORDER), ('Ready to build', ['ready', 'mine', 'partial']), ('Not tried or failed', ['try', 'failed']), ('Will not run', ['blocked']))
 RED = theme.RED
+IGDB = (('igdb_id', 'Client ID'), ('igdb_secret', 'Client Secret'))
 SCRAPER = (('ss_dev', 'Developer ID'), ('ss_dev_password', 'Developer password'), ('ss_user', 'Your login'), ('ss_password', 'Your password'))
 SHORT = 330   # characters of a description before "Show all"
 
@@ -35,7 +36,7 @@ class LibraryTab(QWidget):
     def __init__(self, win):
         super().__init__()
         self.win, self.rows, self.game, self.plan, self.result, self.asked, self.scans, self.missing, self.error, self.building = win, [], None, None, None, 0, 0, [], '', ''
-        self.t0, self.cancelled, self.last_red, self.todo, self.fetching, self.whole = 0, False, '', [], False, False
+        self.t0, self.cancelled, self.last_red, self.todo, self.fetching, self.whole, self.tried = 0, False, '', [], False, False, set()
         self.porter = Porter(self); self.porter.event.connect(self.on_event); self.porter.finished.connect(self.on_finished)
         v = QVBoxLayout(self); v.setContentsMargins(18, 14, 14, 12); v.setSpacing(10); v.addLayout(self._bar())
         split = QSplitter(Qt.Horizontal); split.setHandleWidth(14); split.setChildrenCollapsible(False); split.addWidget(self._grid()); split.addWidget(self._page()); split.setStretchFactor(0, 1); split.setStretchFactor(1, 0)
@@ -111,13 +112,20 @@ class LibraryTab(QWidget):
         self.roots = QListWidget(); self.roots.setFixedHeight(84); add, rem = QPushButton(tr('Add…')), QPushButton(tr('Remove')); add.clicked.connect(self.add_root); rem.clicked.connect(self.remove_root)
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); b = QVBoxLayout(); b.addWidget(add); b.addWidget(rem); b.addStretch(1); h.addWidget(self.roots, 1); h.addLayout(b); f.addRow(tr('Game folders'), w)
         self.need = muted(QLabel('')); self.tools_btn = QPushButton(tr('Download tools')); self.tools_btn.clicked.connect(self.get_tools); h = QHBoxLayout(); h.addWidget(self.need, 1); h.addWidget(self.tools_btn); v.addLayout(h)
-        v.addSpacing(10); head('Descriptions and pictures from ScreenScraper')
-        t = muted(QLabel(tr("Optional. ScreenScraper answers an app only with a developer ID, which you ask for on its forum: {link}. Your own login raises the daily limit. Only the games' names and these logins are sent.",
-                            link=f'<a style="color:{theme.BLUE}" href="https://www.screenscraper.fr/webapi2.php">screenscraper.fr</a>'))); t.setTextFormat(Qt.RichText); t.setOpenExternalLinks(True); v.addWidget(t); f = form()
-        for key, label in SCRAPER:
-            e = self.edits[key] = QLineEdit(); e.setEchoMode(QLineEdit.Password if 'password' in key else QLineEdit.Normal); e.editingFinished.connect(lambda k=key: self.save_login(k)); f.addRow(tr(label), e)
+        v.addSpacing(10); head('Descriptions and pictures'); link = lambda url, t: f'<a style="color:{theme.BLUE}" href="{url}">{t}</a>'
+        def about(t): l = muted(QLabel(t)); l.setTextFormat(Qt.RichText); l.setOpenExternalLinks(True); v.addWidget(l)
+        about(tr("Optional: one service is enough, and two fill each other's gaps. Only the games' names and these logins are sent."))
+        about('<b>IGDB.</b> ' + tr('Free, texts in English. Log in at {link} with a Twitch account that has two-factor authentication on, register an application (redirect URL http://localhost, client type Confidential) and click New Secret.',
+                                   link=link('https://dev.twitch.tv/console/apps/create', 'dev.twitch.tv')))
+        self._logins(form(), IGDB)
+        about('<b>ScreenScraper.</b> ' + tr('Texts in several languages. It answers an app only with a developer ID, which you ask for on its forum: {link}. Your own login only raises the daily limit.', link=link('https://www.screenscraper.fr/webapi2.php', 'screenscraper.fr')))
+        self._logins(form(), SCRAPER)
         w = QWidget(); h = QHBoxLayout(w); h.addStretch(1); h.addWidget(self.box, 20); h.addStretch(1); w2 = QWidget(); o = QVBoxLayout(w2); o.setContentsMargins(0, 0, 0, 0); o.addWidget(w); o.addStretch(1)
         s = QScrollArea(); s.setWidgetResizable(True); s.setWidget(w2); w2.setAutoFillBackground(False); s.viewport().setAutoFillBackground(False); return s
+
+    def _logins(self, form, fields):
+        for key, label in fields:
+            e = self.edits[key] = QLineEdit(); e.setEchoMode(QLineEdit.Password if key in config.SECRET else QLineEdit.Normal); e.editingFinished.connect(lambda k=key: self.save_login(k)); form.addRow(tr(label), e)
 
     # ---- settings ----
     def load_settings(self):
@@ -134,7 +142,7 @@ class LibraryTab(QWidget):
 
     def save_login(self, key):
         v = self.edits[key].text().strip()
-        if v != config.load()[key]: config.set_value(key, v); self.ask_info()
+        if v != config.load()[key]: config.set_value(key, v); self.tried.clear(); self.scan()   # the scan says which games to ask for
 
     def pick(self, key):
         e = self.edits[key]; at = e.text() or str(Path.home())
@@ -205,16 +213,17 @@ class LibraryTab(QWidget):
         i = self.grid.currentRow()
         if self.grid.selectedItems() and 0 <= i < len(self.rows): self.show_game(self.rows[i])
 
-    # ---- what ScreenScraper knows ----
+    # ---- what the web knows ----
     def ask_info(self):   # the games never asked for, one request at a time
-        c = config.load(); self.todo = [g['title_id'] for g in self.rows if g.get('info') is None] if c['ss_dev'] and c['ss_dev_password'] else []; self.next_info()
+        self.todo = [g['title_id'] for g in self.rows if g.get('ask') and g['title_id'] not in self.tried]; self.next_info()
 
     def next_info(self):
         if self.fetching or not self.todo: return
-        self.fetching, tid = True, self.todo.pop(0)
+        self.fetching, tid = True, self.todo.pop(0); self.tried.add(tid)   # once a session: a source that refused is asked again at the next start
         def got(o, code):
             self.fetching = False
             if not o or 'error' in o: self.todo = []; self.tell((o or {}).get('error', 'porter info failed')); return   # a refusal or a spent allowance: the next game would get the same
+            if o.get('warning'): self.tell(o['warning'])
             i = next((i for i, g in enumerate(self.rows) if g['title_id'] == tid), -1)
             if i >= 0:
                 self.rows[i] = o; self.grid.item(i).setData(GAME, o)
@@ -230,9 +239,9 @@ class LibraryTab(QWidget):
 
     def facts_of(self, g):
         info, e = g.get('info') or {}, html.escape; ups, dlc = len(g['updates']), len(g['dlc']); have = [tr('base game')] * bool(g['base']) + ([tr('update') if ups == 1 else tr('{n} updates', n=ups)] if ups else []) + ([tr('{n} DLC', n=dlc)] if dlc else [])
-        rows = ((tr('Genre'), ', '.join(in_language(info.get('genres')) or [])), (tr('Developer'), info.get('developer')), (tr('Publisher'), info.get('publisher')), (tr('Released'), (info.get('released') or '')[:4]), (tr('Players'), info.get('players')),
-                (tr('Rating'), f'{info["rating"]} / 20' if info.get('rating') else ''), (tr('Contents'), ', '.join(have)), (tr('Size'), size(g['bytes'])), ('Title ID', g['title_id']))
-        return '<table cellspacing="0" cellpadding="3">' + ''.join(f'<tr><td style="color:{theme.MUTED}; padding-right:14px">{e(k)}</td><td>{e(v)}</td></tr>' for k, v in rows if v) + '</table>' + (f'<p style="color:{theme.MUTED}">{tr("Description and picture: ScreenScraper")}</p>' if info else '')
+        rows = ((tr('Genre'), ', '.join(genre(x) for x in in_language(info.get('genres')) or [])), (tr('Developer'), info.get('developer')), (tr('Publisher'), info.get('publisher')), (tr('Released'), (info.get('released') or '')[:4]), (tr('Players'), info.get('players')),
+                (tr('Rating'), f'{info["rating"]} / 100' if info.get('rating') else ''), (tr('Contents'), ', '.join(have)), (tr('Size'), size(g['bytes'])), ('Title ID', g['title_id']))
+        return '<table cellspacing="0" cellpadding="3">' + ''.join(f'<tr><td style="color:{theme.MUTED}; padding-right:14px">{e(k)}</td><td>{e(v)}</td></tr>' for k, v in rows if v) + '</table>' + (f'<p style="color:{theme.MUTED}">{tr("Description and picture: {who}", who=e(", ".join(info["sources"])))}</p>' if info else '')
 
     # ---- the game's page ----
     def show_game(self, g):

@@ -3,7 +3,7 @@
 import re, time
 from pathlib import Path
 
-from porter import config, covers, datapack, devices, drivers, library, mygames, pipeline, profiles, scraper, toolchain
+from porter import config, covers, datapack, devices, drivers, gameinfo, library, mygames, pipeline, profiles, toolchain
 from porter.adb import Adb, AdbError
 from porter.upstream import BuildError, say
 
@@ -64,10 +64,10 @@ def art(g):   # a wide picture of a listed game: the one its page (README.md) sh
 def row(game, keys=None):
     """A game as the library lists it (porter library --json)"""
     g, ap = profiles.by_title(int(game.tid, 16)); st = mygames.state(game.tid); android = profiles.entry(g, ap).status if g else ''
-    title, cover = covers.look(game, keys); info, back, box = scraper.look(game.tid)
+    title, cover = covers.look(game, keys); web = gameinfo.look(game.tid)
     status = 'blocked' if game.problem else mygames.status(android, st)
     return dict(title_id=game.tid, name=(g.get('name', '') if g else '') or title or st.get('name') or game.name, status=status, android=android, tested=ap.tested if ap else '',
-                cover=cover or box, art=back or art(g), info=info,
+                cover=cover or web['box'], art=web['back'] or art(g), info=web['info'], ask=web['ask'],
                 reason=game.problem or (st.get('error', '') if status in ('blocked', 'failed') else ''), base=str(game.base or ''), updates=[p.name for p in game.updates],
                 dlc=[p.name for p in game.dlc], bytes=game.bytes, home=str(game.home or ''), notes=game.notes, state=st)
 

@@ -82,15 +82,18 @@ class Library(unittest.TestCase):
     def test_a_failed_build_shows_the_last_reason(self):
         t = self.tab(); self.started(t); t.on_event({'ev': 'say', 'msg': '[RED] <no> shaders'}); t.on_finished(1); self.assertIn('<no> shaders', t.step.text())
 
-    def test_screenscraper_is_asked_once_per_unknown_game_and_only_with_a_developer_id(self):
-        self.tab(); self.assertFalse([c for c in self.calls if c[0] == 'info']); config.set_value('ss_dev', 'd'); config.set_value('ss_dev_password', 'p'); self.games[1]['info'] = {}
-        self.info = lambda tid: {**next(g for g in self.games if g['title_id'] == tid), 'info': dict(text={'en': 'A <b>wolf</b>. ' * 60}, genres={'en': ['Adventure']}, released='2014-07-08')}
-        t = self.tab(); self.assertEqual([c[1] for c in self.calls if c[0] == 'info'], [A, C]); self.assertIn('&lt;b&gt;', t.story.text()); self.assertIn('Adventure', t.facts.text()); self.assertIn('2014', t.facts.text())
-        n = len(t.story.text()); t.show_whole(); self.assertGreater(len(t.story.text()), n)
+    def test_the_web_is_asked_once_for_each_game_that_wants_it(self):
+        self.tab(); self.assertFalse([c for c in self.calls if c[0] == 'info']); self.games[0]['ask'] = self.games[2]['ask'] = True
+        self.info = lambda tid: {**next(g for g in self.games if g['title_id'] == tid), 'ask': False, 'info': dict(text={'en': 'A <b>wolf</b>. ' * 60}, genres={'en': ['Adventure']}, rating='80', released='2014-07-08', sources=['IGDB'])}
+        t = self.tab(); asked = lambda: [c[1] for c in self.calls if c[0] == 'info']; self.assertEqual(asked(), [A, C]); self.assertIn('&lt;b&gt;', t.story.text())
+        for s in ('Приключение', '2014', '80 / 100', 'IGDB'): self.assertIn(s, t.facts.text())
+        n = len(t.story.text()); t.show_whole(); self.assertGreater(len(t.story.text()), n); t.scan(); self.assertEqual(len(asked()), 2)
+        t.edits['igdb_id'].setText('x'); t.save_login('igdb_id'); self.assertEqual((config.load()['igdb_id'], len(asked())), ('x', 4))   # new credentials: asked again
 
-    def test_a_refusal_ends_the_asking_and_is_shown(self):
-        config.set_value('ss_dev', 'd'); config.set_value('ss_dev_password', 'p'); self.info = lambda tid: {'error': 'ScreenScraper: refused'}
-        t = self.tab(); self.assertEqual(len([c for c in self.calls if c[0] == 'info']), 1); self.assertIn('refused', t.step.text()); self.assertFalse(t.strip.isHidden())
+    def test_a_refusal_ends_the_asking_and_a_warning_does_not(self):
+        for g in self.games: g['ask'] = True
+        self.info = lambda tid: {'error': 'ScreenScraper: refused'}; t = self.tab(); self.assertEqual(len([c for c in self.calls if c[0] == 'info']), 1); self.assertIn('refused', t.step.text()); self.assertFalse(t.strip.isHidden())
+        self.calls.clear(); self.info = lambda tid: dict(game(tid, 'Wolf', 'try'), warning='ScreenScraper: closed'); t = self.tab(); self.assertEqual(len([c for c in self.calls if c[0] == 'info']), 3); self.assertIn('closed', t.step.text())
 
     def test_search_and_filter_hide_covers(self):
         t = self.tab(); hidden = lambda: [t.grid.item(i).isHidden() for i in range(3)]; names = [g['name'] for g in t.rows]; t.search.setText('wol'); self.assertEqual(hidden(), [n != 'Wolf' for n in names])
@@ -102,7 +105,7 @@ class Library(unittest.TestCase):
 
     def test_every_text_has_a_russian_one(self):
         src = (REPO / 'gui/library.py').read_text(encoding='utf-8') + (REPO / 'gui/app.py').read_text(encoding='utf-8')
-        used = {a or b for a, b in re.findall(r"""\btr\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)")""", src)} | {t for t, _ in (*library.STATUS.values(), *library.SHOWN)} | {t for _, t in library.SCRAPER} | {'Port', 'Games', 'Saves', 'Setup', 'Library', 'Your console and games', 'Descriptions and pictures from ScreenScraper'}
+        used = {a or b for a, b in re.findall(r"""\btr\((?:'((?:[^'\\]|\\.)*)'|"([^"]*)")""", src)} | {t for t, _ in (*library.STATUS.values(), *library.SHOWN)} | {t for _, t in library.SCRAPER + library.IGDB} | {'Port', 'Games', 'Saves', 'Setup', 'Library', 'Your console and games', 'Descriptions and pictures'}
         self.assertEqual({u.replace("\\'", "'") for u in used} - set(i18n.RU), set()); fields = lambda s: set(re.findall(r'\{(\w+)\}', s))
         for en, ru in i18n.RU.items(): self.assertEqual(fields(en), fields(ru), en)
 

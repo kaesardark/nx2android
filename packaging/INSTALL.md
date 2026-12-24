@@ -57,7 +57,12 @@ Builds go in the folder `_nx2android` inside your games folder. The game files t
 
 A game that is 32-bit or draws with Vulkan cannot run, whatever the settings: the list says so after the first try.
 
-Names and covers come from your own dumps. Descriptions, genres and background pictures can come from [ScreenScraper](https://www.screenscraper.fr): it answers an app only with a developer ID and password, which you ask for on its forum and enter in **Settings**; your own login there is optional and raises the daily limit. The app sends the games' names and these logins, nothing else, once per game. The passwords are kept as plain text in your nx2android folder.
+Names and covers come from your own dumps. Descriptions, genres and background pictures can come from two web services; set one or both in **Settings**:
+
+- **[IGDB](https://www.igdb.com)**: free, texts in English. It needs a Twitch account with two-factor authentication on. At [dev.twitch.tv](https://dev.twitch.tv/console/apps/create) register an application (OAuth redirect URL `http://localhost`, client type *Confidential*), click **New Secret**, and enter the client ID and the client secret.
+- **[ScreenScraper](https://www.screenscraper.fr)**: texts in several languages. It answers an app only with a developer ID and password, which you ask for on its forum; your own login there is optional and raises the daily limit.
+
+With both set, ScreenScraper is asked first and IGDB fills the gaps. The app sends the games' names and these logins, nothing else. The passwords are kept as plain text in your nx2android folder.
 
 The **Port** tab does the same for one folder, with every option.
 

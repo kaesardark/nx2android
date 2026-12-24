@@ -111,7 +111,7 @@ def _parser():
     pl = sub.add_parser('plan', help="what a library build of a game would use: the driver and why, the device's settings, the mods in the game's folder")
     bd = sub.add_parser('build', help="build a game of the library for a device: porter port with the plan's driver and settings, updates and DLC from any subfolder; a game without a profile is tried")
     vd = sub.add_parser('verdict', help='say how the last build of a game runs; a game without a profile keeps the one it was built with'); rp = sub.add_parser('report', help="a .zip of a game's build logs and profile, without keys or game files")
-    nf = sub.add_parser('info', help="a library game's description, makers and pictures from ScreenScraper (porter config ss_dev, ss_dev_password); only its name is sent")
+    nf = sub.add_parser('info', help="a library game's description, makers and pictures from IGDB (porter config igdb_id, igdb_secret) and ScreenScraper (ss_dev, ss_dev_password); only its name is sent")
     for x in (pl, bd, vd, rp, nf): x.add_argument('title_id', help="the game's title ID (porter library)")
     for x in (lb, pl, bd, vd, rp, nf):
         x.add_argument('--games', action='append', default=[], metavar='FOLDER', help='look here instead of the configured game folders, once per folder'); x.add_argument('-k', '--keys', help='prod.keys (default: the configured one)')
@@ -355,11 +355,11 @@ def cmd_library(a):
 
 
 def cmd_info(a):
-    from porter import autoport, library, scraper
+    from porter import autoport, gameinfo, library
     roots, keys = _library(a)
     def go():
-        g = library.by_id(roots, a.title_id, keys); r = autoport.row(g, keys); scraper.fetch(g.tid, r['name'], box=not r['cover']); return autoport.row(g, keys)
-    return _quiet(a, go, lambda r: print(f'{r["name"]}: ' + (f'ScreenScraper game {r["info"]["id"]}' if r['info'] else 'not known to ScreenScraper')))
+        g = library.by_id(roots, a.title_id, keys); r = autoport.row(g, keys); wrong = gameinfo.fetch(g.tid, r['name'], box=not r['cover']); return dict(autoport.row(g, keys), warning=wrong)
+    return _quiet(a, go, lambda r: print(f'{r["name"]}: ' + (f'from {", ".join(r["info"]["sources"])}' if r['info'] else 'not known') + (f' ({r["warning"]})' if r['warning'] else '')))
 
 
 def cmd_targets(a):
