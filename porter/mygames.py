@@ -39,8 +39,8 @@ def status(android, st):
 def dumps_of(g): return sorted([p.name, p.stat().st_size] for p in g.files)   # a provisional profile names the builds of these files
 
 
-def work_folder(g):   # the build folder of g's last build (library.stage, or the game's own folder on a drive without hard links)
-    return next((d for d in (g.root / library.STAGE / g.tid / f'{g.tid}_build', g.base.parent / f'{g.tid}_build') if d.is_dir()), None) if g.base else None
+def work_folder(g):   # the build folder of g's last build (library.stage: links, copies of a network drive's files, or the game's own folder)
+    return next((d for d in (library.copies(g) / f'{g.tid}_build', g.root / library.STAGE / g.tid / f'{g.tid}_build', g.base.parent / f'{g.tid}_build') if d.is_dir()), None) if g.base else None
 
 
 def seed_profile(g, work):

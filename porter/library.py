@@ -1,12 +1,13 @@
 # The player's library (porter library / build, the Library tab): the games in the folders the player names, with their updates, DLC and mods, wherever they lie in there.
 # The port itself takes one game in one folder (nsp.scan_nsps), so a build runs in <the games' folder>/_nx2kami/<title ID>/, on hard links to the game's files: nothing is copied,
-# nothing is written beside them, and the pipeline's own caches (<title ID>_build) stay there for the next build.
-import os, re, zipfile
+# nothing is written beside them, and the pipeline's own caches (<title ID>_build) stay there for the next build. Games on a network drive are copied to this computer instead (local()).
+import os, re, shutil, sys, zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from porter import dumps, mods
-from porter.upstream import BuildError, nsp
+from porter.paths import user_dir
+from porter.upstream import BuildError, PROG, nsp, say
 
 STAGE = '_nx2kami'
 OWN = re.compile(rf'{STAGE}$|\..*|[0-9A-F]{{16}}_(build|survey)$|.*-data(\.partial)?$', re.I)   # this app's folders, and hidden ones: never scanned
@@ -90,18 +91,53 @@ def scan_all(roots, keys=None):
 def scan(roots, keys=None): return scan_all(roots, keys)[0]
 
 
+def on_network(p):   # a \\server\share, or a drive letter mapped to one; elsewhere than on Windows a share is a folder like any other
+    if sys.platform != 'win32': return False
+    import ctypes
+    a = Path(p).anchor.upper()
+    if a.startswith('\\\\'): return a.startswith('\\\\?\\UNC') or not a.startswith(('\\\\?\\', '\\\\.\\'))   # \\?\C:\ and \\.\ are this computer's
+    return ctypes.windll.kernel32.GetDriveTypeW(a) == 4   # DRIVE_REMOTE
+
+
+def copies(g): return user_dir() / 'builds' / g.tid
+
+
+def local(g):
+    """copies(g), with copies of the game's files: a file already there with the same size and time is kept, so the next build copies nothing"""
+    d = copies(g); d.mkdir(parents=True, exist_ok=True); names = {p.name.casefold(): p.stat() for p in g.files}
+    same = lambda q, s: s and q.stat().st_size == s.st_size and abs(q.stat().st_mtime - s.st_mtime) < 3   # a share may keep times to 2 s
+    for q in d.iterdir():
+        if q.is_file() and (q.suffix == '.part' or q.suffix.lower()[1:] in dumps.EXTS and not same(q, names.get(q.name.casefold()))): q.unlink()
+    todo = [p for p in g.files if not (d / p.name).exists()]; total = sum(p.stat().st_size for p in todo); done = 0
+    if not todo: return d
+    if (free := shutil.disk_usage(d).free) < total + 2**30: raise BuildError(f'{g.name} is on a network drive, and copying it to {d} needs {total / 2**30 + 1:.1f} GB; {free / 2**30:.1f} GB is free')
+    say(f'{g.name} is on a network drive: copying {total / 2**30:.1f} GB to {d}'); PROG.plan(1); PROG.stage('copy the game to this computer', done=0, total=total, unit='B')
+    for p in todo:
+        part = d / f'{p.name}.part'
+        try:
+            with open(p, 'rb') as r, open(part, 'wb') as w:
+                while b := r.read(4 << 20): w.write(b); done += len(b); PROG.set(done=done)
+            if part.stat().st_size != p.stat().st_size: raise OSError('it was cut short')
+            shutil.copystat(p, part); part.replace(d / p.name)
+        except OSError as e: part.unlink(missing_ok=True); raise BuildError(f'{p} could not be copied to this computer: {e}') from e
+    PROG.end(str(d)); return d
+
+
 def stage(g):
-    """The folder a build of g runs in, holding hard links to its files → its path. The game's own folder on a drive without hard links (exFAT), when it holds nothing else"""
+    """The folder a build of g runs in, holding hard links to its files → its path. On a drive without hard links (exFAT) the game's own folder, when it holds nothing else.
+    Copies on this computer for a game on a network drive: a build there would write tens of GB over the network, and a router's share may say it made a link that is not there"""
     if not g.base: raise BuildError(f'{g.name}: {g.problem}')
     names = {}
     for p in g.files:
         if names.setdefault(p.name.casefold(), p) != p: raise BuildError(f'{g.name}: two files are named {p.name} ({p.parent} and {names[p.name.casefold()].parent}): rename one')
+    if any(map(on_network, g.files)): return local(g)
     d = g.root / STAGE / g.tid; d.mkdir(parents=True, exist_ok=True)
     for q in d.iterdir():   # links to files that are not the game's any more
         if q.is_file() and q.suffix.lower()[1:] in dumps.EXTS and not ((p := names.get(q.name.casefold())) and os.path.samefile(p, q)): q.unlink()
     try:
         for p in g.files:
             if not (d / p.name).exists(): os.link(p, d / p.name)
+            if not (d / p.name).exists(): raise OSError('the drive reports a link it did not make')
     except OSError as e:
         for q in d.iterdir():
             if q.is_file() and q.name.casefold() in names: q.unlink()
