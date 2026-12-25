@@ -84,6 +84,12 @@ class Covers(unittest.TestCase):
         with patch.object(covers, 'control', side_effect=AssertionError): self.assertEqual(covers.look(self.game, None)[0], 'The Wolf Among Us Remastered')
         self.dump.write_bytes(ticketed('Another')); self.assertEqual(covers.look(self.game, self.keys)[0], 'Another')
 
+    def test_a_dump_for_a_newer_firmware_than_the_keys_is_told_by_the_keys_names(self):
+        self.dump.write_bytes(ticketed()); old = self.top / 'old.keys'; old.write_text(f"header_key = {KEYS['header_key'].hex()}\nmaster_key_03 = {'11' * 16}\nmaster_key_source = {'22' * 16}\n")
+        self.assertEqual(covers.missing_key([self.dump], old), ('master_key_04', 'master_key_03')); self.assertIsNone(covers.missing_key([self.dump], self.keys)); junk = self.top / 'junk.nsp'; junk.write_bytes(b'junk' * 99)
+        self.assertEqual(covers.missing_key([junk, self.top / 'gone.nsp', self.dump], old), ('master_key_04', 'master_key_03'))
+        for paths, keys in (([junk], old), ([], old), ([self.dump], None), ([self.dump], self.top / 'gone')): self.assertIsNone(covers.missing_key(paths, keys))
+
     def test_anything_unreadable_gives_no_cover(self):
         good = ticketed(); wrong = self.top / 'wrong.keys'; wrong.write_text(f"header_key = {'11' * 32}\n"); short = self.top / 'short.keys'; short.write_text(f"header_key = {KEYS['header_key'].hex()}\n")
         for data, keys in ((b'', self.keys), (b'junk' * 999, self.keys), (good[:9000], self.keys), (good, wrong), (good, short), (good, self.top / 'gone'), (good, None)):

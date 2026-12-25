@@ -391,7 +391,7 @@ def cmd_plan(a):
         print(f'{o["title_id"]} for {o["device"]["name"]} ({o["device"]["gpu"]})\n  driver: {o["driver"]["name"] or "the device\'s own"} ({o["driver"]["why"]})' + (f'\n  tested here with: {o["driver"]["tested"]}' if o['driver']['tested'] else '') + (f'\n  {o["driver"]["note"]}' if o['driver']['note'] else ''))
         for k, v in o['settings'].items(): print(f'  setting {k}={v}')
         for m in o['mods']: print(f'  mod {m["spec"]}' + (f'\n    {m["problem"]}' if m['problem'] else ''))
-    return _quiet(a, lambda: autoport.plan(library.by_id(_library(a)[0], a.title_id, _library(a)[1]), autoport.target(a.target or config.load().get('target', ''), a.device)), show)
+    return _quiet(a, lambda: autoport.plan(library.by_id(_library(a)[0], a.title_id, _library(a)[1]), autoport.target(a.target or config.load().get('target', ''), a.device), _library(a)[1]), show)
 
 
 def cmd_build(a):

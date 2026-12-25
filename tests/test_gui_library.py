@@ -62,6 +62,10 @@ class Library(unittest.TestCase):
         self.assertNotIn('--mod', self.started(t)); t.mods[0][1].setChecked(True); a = self.started(t)
         self.assertEqual(a[:4], ['build', A, '--for', 'rp6']); self.assertEqual(a[a.index('--mod') + 1], '/g/Русификатор'); self.assertEqual(a.count('--mod'), 1); self.assertIn('--launch', a)
 
+    def test_a_game_the_keys_are_too_old_for_says_so_and_cannot_be_built(self):
+        t = self.tab(); self.assertTrue(t.go.isEnabled() and t.no_key.isHidden()); t.plan['missing_key'] = ['master_key_16', 'master_key_15']; t.show_plan(); t.buttons()
+        self.assertFalse(t.go.isEnabled() or t.no_key.isHidden()); self.assertIn('master_key_16', t.no_key.text()); t.grid.setCurrentRow((t.grid.currentRow() + 1) % 3); self.assertTrue(t.no_key.isHidden())
+
     def test_the_driver_is_automatic_with_its_reason_until_another_is_chosen(self):
         t = self.tab(); self.assertIn('Turnip R8', t.driver.currentText()); self.assertIn('Adreno 740', t.why.text()); self.assertIn('KIMCHI', t.why.text()); self.assertNotIn('--driver', self.started(t))
         t.driver.setCurrentIndex(1); a = self.started(t); self.assertEqual(a[a.index('--driver') + 1], 'system')

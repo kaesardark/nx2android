@@ -63,6 +63,8 @@ RU = {
     # the build
     'The whole build': 'Вся сборка', '{time} so far': 'прошло {time}', 'about {n} min left': 'осталось примерно {n} мин', 'about a minute left': 'осталось около минуты',
     '{stage}: done in {time}': '{stage}: готово за {time}', '{stage}: failed after {time}': '{stage}: не вышло через {time}',
+    'Your prod.keys is too old for this game: it needs {need}, and the newest key there is {have}. Update your Switch, dump prod.keys from it again and choose the new file in Settings.':
+        'Ваш prod.keys слишком старый для этой игры: ей нужен {need}, а самый новый ключ в файле – {have}. Обновите приставку, снимите с неё prod.keys заново и выберите новый файл в «Настройках».',
     'starting…': 'запуск…', '{time} left in this step': 'до конца этапа {time}', '{done} of {total}': '{done} из {total}', 'done in {time}': 'готово за {time}', 'cancelled': 'отменено', 'failed after {time}: {why}': 'не вышло через {time}: {why}', 'the log says why': 'причина в журнале',
     'Set prod.keys first.': 'Сначала укажите prod.keys.', 'Log': 'Журнал',
     # the stages of a build and their steps (NUMBERED: without the numbers in them)

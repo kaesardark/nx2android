@@ -36,6 +36,24 @@ def _section_key(head, files, f, keys):   # the AES-CTR key of the NCA's section
     return AES.new(keys[f'key_area_key_{kind}_{gen:02x}'], AES.MODE_ECB).decrypt(head[0x300:0x340])[0x20:0x30]
 
 
+def missing_key(paths, keys):
+    """(needed, newest) when a dump of paths is encrypted for a newer firmware than prod.keys comes from: the names of the master key it needs and of the newest one there. Else None, also
+    for what cannot be read. Only names leave here"""
+    try: have = key_file(keys); header = have['header_key']
+    except (OSError, TypeError, KeyError): return None
+    got = {int(m[1], 16) for k in have if (m := re.fullmatch(r'(?:master_key|titlekek|key_area_key_application)_([0-9a-f]{2})', k))}; need = set()
+    for p in paths:
+        try:
+            files = dumps.entries(p)
+            with open(p, 'rb') as f:
+                for name, at, _ in files:
+                    if not name.lower().endswith(('.nca', '.ncz')): continue
+                    f.seek(at + SECTOR); h = _xts(header, f.read(SECTOR), 1)
+                    if h[:4] == b'NCA3': need.add(max(max(h[0x06], h[0x20]) - 1, 0))
+        except (OSError, BuildError, struct.error, ValueError): continue
+    return (f'master_key_{max(need):02x}', f'master_key_{max(got):02x}') if got and need and max(need) > max(got) else None
+
+
 def _romfs(b):   # {name: bytes} of the files in a RomFS image
     _, _, _, _, _, _, _, table, size, data = struct.unpack_from('<10Q', b); out, at = {}, table
     while at < table + size:

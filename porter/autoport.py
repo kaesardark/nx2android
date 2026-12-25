@@ -51,11 +51,12 @@ def driver_for(device, g, ap):
     return drivers.choose(device.gpu, ap.get('vulkan_driver') if ap else '', page.read_text(encoding='utf-8') if page and page.is_file() else '')
 
 
-def plan(game, device):
+def plan(game, device, keys=None):
     """What a build of this game for this device would use, before it runs"""
     g, ap = profiles.by_title(int(game.tid, 16))
     return dict(title_id=game.tid, listed=bool(ap), device=device.as_dict(), driver=driver_for(device, g, ap).as_dict(), drivers=[dict(id=drivers.SYSTEM, name='')] + [dict(id=b.id, name=drivers.title(b.id)) for b in drivers.fits(device.gpu)],
-                settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid), languages=covers.languages(game.tid), tested_mode=tested_mode(g, ap))
+                settings=settings(device, g, ap), mods=library.find_mods(game.home, game.tid), languages=covers.languages(game.tid), tested_mode=tested_mode(g, ap),
+                missing_key=covers.missing_key(game.files, keys or config.load()['keys']))   # (needed, newest there) or None
 
 
 def art(g):   # a wide picture of a listed game: the one its page (README.md) shows, '' without one
@@ -84,6 +85,8 @@ def build(game, device, *, driver='', mods=(), language='', mode='', install=Fal
         except AdbError as e: raise BuildError(f'{e}: connect the device, or build without installing') from e
         if c.gpu and c.gpu != device.gpu:
             raise BuildError(f'the connected device is {c.name} ({c.gpu}), and the build is for {device.name} ({device.gpu}): choose the connected device, or build without installing')
+    if lack := covers.missing_key(game.files, keys or config.load()['keys']):   # now, not in the middle of the build
+        raise BuildError(f'{game.name} needs {lack[0]}, and the newest key in your prod.keys is {lack[1]}: the game was made for a newer firmware. Update your Switch, dump prod.keys from it again and set the new file')
     g, ap = profiles.by_title(int(game.tid, 16))
     choice = drivers.Choice(driver, 'player') if driver else driver_for(device, g, ap)
     if choice.build != drivers.SYSTEM and choice.build not in drivers.BUILDS: raise BuildError(f'no such driver: {choice.build} ({", ".join(["system", *drivers.BUILDS])})')

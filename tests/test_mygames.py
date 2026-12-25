@@ -148,7 +148,7 @@ class Plan(Base):
         for x, p, m in ((None, None, ''), (g(), prof(docked='1'), ''), (g(), prof(docked='0'), 'handheld'), (g(op_mode='handheld'), prof(), 'handheld')): self.assertEqual(autoport.tested_mode(x, p), m)
 
     def test_a_shipped_game_uses_its_page(self):
-        p = autoport.plan(SimpleNamespace(tid='01007300020FA000', home=None), devices.by_id('rp6'))
+        p = autoport.plan(SimpleNamespace(tid='01007300020FA000', home=None, files=[]), devices.by_id('rp6'))
         self.assertEqual((p['driver']['build'], p['driver']['why'], p['listed']), ('mrpurple', 'maker', True)); self.assertIn('v26.0.0', p['driver']['tested'].lower())
 
 

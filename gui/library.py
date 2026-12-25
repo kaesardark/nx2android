@@ -74,6 +74,7 @@ class LibraryTab(QWidget):
         h = QHBoxLayout(); self.go = QPushButton(tr('Build')); self.go.clicked.connect(self.build)
         self.open = QPushButton(tr('Open folder')); self.open.clicked.connect(self.open_out)
         h.addWidget(self.go, 1); h.addWidget(self.open); v.addLayout(h)
+        self.no_key = QLabel(''); self.no_key.setWordWrap(True); self.no_key.setStyleSheet(f'color: {theme.AMBER}'); self.no_key.hide(); v.addWidget(self.no_key)
         self.ask = QGroupBox(tr('How does it run?')); h = QHBoxLayout(self.ask); h.setContentsMargins(0, 6, 0, 0); self.verdicts = {}
         for text, val in (('Works', 'works'), ('Has problems', 'issues'), ('Does not start', 'fails')):
             b = self.verdicts[val] = QPushButton(tr(text)); b.setCheckable(True); b.clicked.connect(lambda _=False, x=val: self.verdict(x)); h.addWidget(b)
@@ -268,7 +269,7 @@ class LibraryTab(QWidget):
         self.about.setText('<br>'.join(self.describe(g)) if g else ''); self.facts.setText(self.facts_of(g) if g else ''); story = self.story_of(g) if g else ''; self.story.setText(story); self.story.setVisible(bool(story)); self.opts.setVisible(bool(g) and bool(g['base']))
         st = (g or {}).get('state', {}); self.ask.setVisible(bool(st.get('package')) and not st.get('error')); self.rep.setVisible(bool(st.get('built_at')))
         for v, b in self.verdicts.items(): b.setChecked(st.get('verdict') == v)
-        if not same: self.plan = None; self.show_mods([]); self.driver.clear(); self.why.setText(''); self.mode.setCurrentIndex(0); self.ask_plan()
+        if not same: self.plan = None; self.no_key.hide(); self.show_mods([]); self.driver.clear(); self.why.setText(''); self.mode.setCurrentIndex(0); self.ask_plan()
         self.buttons()
 
     def describe(self, g):
@@ -299,7 +300,8 @@ class LibraryTab(QWidget):
         call_json(self, ['plan', self.game['title_id'], '--for', self.target.currentData(), '--json'], got)
 
     def show_plan(self):
-        self.driver.clear(); self.check_language(); self.check_mode()
+        self.driver.clear(); self.check_language(); self.check_mode(); lack = (self.plan or {}).get('missing_key'); self.no_key.setVisible(bool(lack))
+        if lack: self.no_key.setText(tr('Your prod.keys is too old for this game: it needs {need}, and the newest key there is {have}. Update your Switch, dump prod.keys from it again and choose the new file in Settings.', need=lack[0], have=lack[1]))
         if not self.plan: self.why.setText(self.error); return
         d = self.plan['driver']; own = tr("the device's own driver")
         self.driver.addItem(tr('Automatic: {name}', name=d['name'] or own), '')
@@ -336,7 +338,7 @@ class LibraryTab(QWidget):
     def buttons(self):
         g, run = self.game, self.porter.running()
         self.go.setText(tr('Build') if not g or g['status'] in ('ready', 'partial', 'mine') or g['android'] == 'playable' else tr('Try'))
-        self.go.setEnabled(bool(g and g['base'] and self.plan) and not run and not self.missing); self.go.setVisible(bool(g and g['base']))
+        self.go.setEnabled(bool(g and g['base'] and self.plan and not self.plan.get('missing_key')) and not run and not self.missing); self.go.setVisible(bool(g and g['base']))
         self.stop.setVisible(run); self.open.setVisible(bool(g and g['state'].get('apk'))); self.replace.setVisible(self.install.isChecked())
         for w in (self.ask, self.rep, self.opts, self.target): w.setEnabled(not run)   # a build goes on with what it was started with
 
