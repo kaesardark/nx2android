@@ -37,7 +37,7 @@ def archive(files):
     names = names.ljust(0x10000, b'\0'); return b'4ATT' + struct.pack('<II', len(names), len(files)) + ents + names + body
 
 KINDS = [0, 1, 1, 3, 0]
-VARS = [(0, [], (0, 1)), (0, [(0x23, 0x100, 0x100)] * 2, (0, 2)), (1, [], (0, 1)), (2, [], (3,)), (2, [], (4, NONE))]
+VARS = [(0, [], (0, 1)), (0, [(0x23, 0x100, 0x100)] * 2, (0, 2)), (1, [], (0, 1)), (2, [], (3,)), (3, [], (4, NONE))]   # effect 3 is the highest number pack() writes
 
 class Pack(unittest.TestCase):
     def test_stages_and_pairs(self):
@@ -53,7 +53,7 @@ class Pack(unittest.TestCase):
         self.assertEqual([k for *_, k in tt.shaders(pack([0, 1], [(0, [], (0, 1))], tt.CTL), '/a')], [code(0, 0, tt.CTL), code(1, 1, tt.CTL)])
 
     def test_tables_that_do_not_fit_are_refused(self):
-        for d in (pack(KINDS, VARS, tail=b'\0' * 4), pack(KINDS, VARS + [(0, [], (1, 0))]), pack(KINDS, VARS + [(9, [], (0, 1))]), pack(KINDS, VARS)[:-8]):
+        for d in (pack(KINDS, VARS, tail=b'\0' * 4), pack(KINDS, VARS + [(0, [], (1, 0))]), pack(KINDS, VARS + [(4, [], (0, 1))]), pack(KINDS, VARS)[:-8]):
             with self.assertRaises(ValueError): tt.shaders(d, '/a')
 
 class Archive(unittest.TestCase):

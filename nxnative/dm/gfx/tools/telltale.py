@@ -5,7 +5,7 @@
 #     The engine's encrypted ('ECTT') and Oodle ('zCTT') wrappers are not read
 #   · '4ATT', u32 length of the names, u32 count; entries of 28 bytes {u64 hash of the name, u64 offset, u32 length, u32 0, u16 names block (64 KB each), u16 offset in that block}; the names, NUL-ended; the data.
 #     Entry offsets count from the end of the names. A member can be wrapped once more (the shader pack is, in a stored archive)
-# Shader pack: u32 version hash, u32 effects, u32 variations, u32 stages, u32 end of the tables; three tables with nothing between them, then the stages' data
+# Shader pack: u32 version hash, u32 highest effect number, u32 variations, u32 stages, u32 end of the tables; three tables with nothing between them, then the stages' data
 #   · stages, 32 bytes each: {u32 kind (0 vertex, 1 pixel, 3 compute), 5 u32 of flags, u32 offset from the pack's start, u32 length}; one stage's data follows the other's. Data = reflection records, the code area,
 #     u32 length of the control section, the control section (to the end). Nothing in it is aligned
 #   · variations, of variable length: {u32 effect, 6 u32 (feature bits, a hash), u32 passes, u32 n, n × 12 bytes}, then each pass: a compute one
@@ -97,12 +97,12 @@ def variations(d, at, end, count, kinds):
 
 def shaders(d, label):
     """A shader pack → [(where, stage, control section, code area)]: each vertex / pixel pair of the variations once ('…#var<n>', which var_pairs reads), then the stages no pair holds"""
-    _, effects, nvar, nst, end = struct.unpack_from('<5I', d); at = 20 + 32 * nst
+    _, last, nvar, nst, end = struct.unpack_from('<5I', d); at = 20 + 32 * nst
     if not at <= end <= len(d): raise ValueError(f'the tables end at {end:#x} of {len(d):#x}')
     rows = [struct.unpack_from('<8I', d, 20 + 32 * i) for i in range(nst)]
     st = [stage(d, i, r[0], r[6], r[7]) for i, r in enumerate(rows)]; out, seen, used = [], set(), set()
     for i, (effect, v) in enumerate(variations(d, at, end, nvar, {i: s[0] for i, s in enumerate(st)})):
-        if effect >= effects: raise ValueError(f'variation {i}: effect {effect} of {effects}')
+        if effect > last: raise ValueError(f'pass {i}: effect {effect}, the highest is {last}')
         if 'vs' in v and 'ps' in v and (v['vs'], v['ps']) not in seen:
             seen.add((v['vs'], v['ps'])); used |= {v['vs'], v['ps']}
             out += [(f'{label}#T3FX@{effect}#var{i}', *st[k]) for k in (v['vs'], v['ps'])]
