@@ -586,6 +586,14 @@ def can_clone(d):   # whether this volume supports APFS clones (nx_extract uses 
         rmtree(a); rmtree(b)
 
 
+def plain_modules(exefs):
+    """The code modules in ZBIC (firmware 22's NSO compression, dm/tools/zbic.py) stored uncompressed, once, right after the extraction: everything after it reads LZ4 or stored segments"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'dm/tools')); import zbic
+    try: done = zbic.plain(exefs) if exefs.is_dir() else []
+    except ValueError as e: raise BuildError(f'{exefs}: {e}') from None
+    if done: say(f'code in the ZBIC compression of firmware 22: {", ".join(done)} decompressed')
+
+
 # ---- Survey of a new game (when no game profile matches) ----
 def survey(nsp_dir, app, fam, keys, repo, py, env):
     work = nsp_dir / f'{app:016X}_survey'; logs, ex = work / 'logs', work / 'extract'
@@ -606,7 +614,7 @@ def survey(nsp_dir, app, fam, keys, repo, py, env):
     else:
         args = [nx, keys, fam['base'], upd or '-', tmp]
     run(args + ['--manifest'] + (['--allow-damaged'] if ALLOW_DAMAGED else []) + (['--program', str(PROGRAM)] if PROGRAM else []), logs / 'extract.log')
-    swap_in(tmp, ex)
+    plain_modules(tmp / 'ExeFS'); swap_in(tmp, ex)
     require_64bit(ex / 'ExeFS', f'{nacp.name(ex / "control.nacp") or "the game"} ({app:016X})')
     PROG.stage('survey: code modules', step='reading')
     xlog = (logs / 'extract.log').read_text(encoding='utf-8', errors='replace')
@@ -889,7 +897,7 @@ def extract(nx, keys, ex, name, base, upd, cmp_dir, logs, g):   # the build IDs 
     dst, marker, log = ex / name, g.get('romfs_marker'), logs / f'extract_{name}.log'
     if (dst / 'ExeFS' / 'main').exists() and (dst / 'RomFS' / marker).exists():
         PROG.stage(f'extract {name}')
-        say(f'reusing the extracted {name}: {dst}')
+        say(f'reusing the extracted {name}: {dst}'); plain_modules(dst / 'ExeFS')   # (extracted before zbic.py)
         PROG.end('reused')
         if upd == base: merged_note(base, name, log, g)
         return dst
@@ -906,7 +914,7 @@ def extract(nx, keys, ex, name, base, upd, cmp_dir, logs, g):   # the build IDs 
         merged_note(base, name, log, g)
     else:
         run([nx, keys, base, upd or '-', tmp] + ([cmp_dir] if cmp_dir else []) + (['--allow-damaged'] if ALLOW_DAMAGED else []) + (['--program', str(PROGRAM)] if PROGRAM else []), log)
-    swap_in(tmp, dst)
+    plain_modules(tmp / 'ExeFS'); swap_in(tmp, dst)
     n, b = extracted(log) or (0, 0)
     PROG.end(f'{n:,} files, {amount(b, "B")}')
     return dst
