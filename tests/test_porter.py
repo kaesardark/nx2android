@@ -403,6 +403,18 @@ class Misc(unittest.TestCase):
             done = t.read_text(encoding='utf-8'); self.assertIsNone(pipeline.unity_stack(t, {'Unity'})); self.assertEqual(t.read_text(encoding='utf-8'), done)
         finally: shutil.rmtree(d.parent, ignore_errors=True); os.environ.pop('DM_GAMES_DIR', None)
 
+    def test_engine_env(self):   # a provisional Telltale profile: the upload of CPU-filled 2D textures, once, also into an android.tsv that exists already; a value set there stays, another engine gets nothing
+        d = profile_dir([('status', 'experimental')])
+        try:
+            t, a = d / 'game.tsv', d / 'android.tsv'; base = t.read_text(encoding='utf-8'); before = a.read_text(encoding='utf-8')
+            self.assertEqual(pipeline.engine_env(d), []); self.assertEqual(a.read_text(encoding='utf-8'), before)
+            t.write_text(base + 'zip_store\t.mp4:.ttarch2:.metallib\n', encoding='utf-8')
+            self.assertEqual(pipeline.engine_env(d), [('Telltale Tool', 'DM_NVN_CPU_TEX2D_FIRST_USE=1')])
+            g = game.load(d.name); self.assertIn('DM_NVN_CPU_TEX2D_FIRST_USE=1', android_profile.AndroidProfile(g).env)
+            done = a.read_text(encoding='utf-8'); self.assertEqual(pipeline.engine_env(d), []); self.assertEqual(a.read_text(encoding='utf-8'), done)
+            a.write_text(before + 'env\tDM_NVN_CPU_TEX2D_FIRST_USE=0\n', encoding='utf-8'); self.assertEqual(pipeline.engine_env(d), [])
+        finally: shutil.rmtree(d.parent, ignore_errors=True); os.environ.pop('DM_GAMES_DIR', None)
+
     def test_mt_replay_option(self):   # --mt-replay: off unless given; the port's env rows then end with DM_VK_MT_REPLAY=1 (gfx_vk_dq.c)
         from porter import cli
         self.assertTrue(cli._parser().parse_args(['port', 'x', '--mt-replay']).mt_replay); self.assertFalse(cli._parser().parse_args(['port', 'x']).mt_replay)

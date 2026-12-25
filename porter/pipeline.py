@@ -249,6 +249,21 @@ def unity_stack(tsv, markers):
     return grow_stack(tsv, max(0, UNITY_STACK - (int(m.group(1), 0) if m else 0x10000000)), 'as Horizon has, for Unity\'s bursts of threads with 8 and 16 MB stacks')
 
 
+# Host switches a provisional profile gets from its engine, by an extension among the game's biggest files (game.tsv romfs_marker, zip_store): (extension, engine, KEY=VALUE, why)
+ENGINE_ENV = [('.ttarch2', 'Telltale Tool', 'DM_NVN_CPU_TEX2D_FIRST_USE=1',
+               'the CPU fills its uncompressed 2D textures (baked shadow maps, ink lines), which the host leaves empty by default; they then read 0, and what they cover is black')]
+def engine_env(d):
+    """The ENGINE_ENV rows for the provisional profile in d go into its android.tsv, on every build: a profile an older porter wrote gets them too. A switch the file already sets keeps its
+    value. The Wolf Among Us Remastered has 8,396 one-channel textures of this kind, and its characters and rooms came out as black shapes. → [(engine, KEY=VALUE)] added"""
+    words = {w.lower() for l in (d / 'game.tsv').read_text(encoding='utf-8').splitlines() if l.split('\t')[0] in ('romfs_marker', 'zip_store') for w in re.findall(r'\.\w+', l)}
+    t = d / 'android.tsv'; text = t.read_text(encoding='utf-8'); out = []
+    for ext, name, kv, why in ENGINE_ENV:
+        if ext not in words or re.search(rf'^env\t{kv.split("=")[0]}=', text, re.M): continue
+        text = text.rstrip('\n') + f'\n# porter: {name}: {why}\nenv\t{kv}\n'; out.append((name, kv))
+    if out: t.write_text(text, encoding='utf-8')
+    return out
+
+
 def grow_stack(tsv, add, why):   # mem_stack and mem_reserve + add bytes, with a comment that says why
     lines = tsv.read_text(encoding='utf-8').splitlines()
     rows = {l.split('\t', 1)[0]: i for i, l in enumerate(lines) if '\t' in l and not l.startswith('#')}
@@ -501,6 +516,8 @@ class Port:
         if not (d / 'android.tsv').is_file():
             (d / 'android.tsv').write_text(f'# Written by porter for an experimental port: the game has not been brought up on Android\nstatus\texperimental\n'
                                           f'package\torg.nx2a.t{tid.lower()}\norientation\tlandscape\n', encoding='utf-8')
+        if g is None:
+            for name, kv in engine_env(d): say(f'{name}: {kv}')
         self.use_profile_dir(pdir, first=True)
         g = game.load(tid)
         return g, android_profile.AndroidProfile(g)
