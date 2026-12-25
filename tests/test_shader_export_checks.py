@@ -140,7 +140,7 @@ class ExportChecks(unittest.TestCase):
                    classify=lambda *args: dict(kind='ssbo'),
                    fork_map=lambda fn, items, J, init=None: [fn(i) for i in items])
         source = TOOLS / 'shader_vk.py'; tree = ast.parse(source.read_text(encoding='utf-8'))
-        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('main', 'remap_handles', 'final_map', '_final_one', '_final_init', '_use_baseline')]
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('main', 'remap_handles', 'final_map', 'thread_map', '_final_one', '_final_init', '_use_baseline')]
         exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), 'exec'), env)
         with mock.patch.dict(os.environ, {'WORK': str(self.root)}), mock.patch.object(subprocess, 'run', side_effect=self.translate), contextlib.redirect_stdout(self.log):
             env['main']()
@@ -550,7 +550,17 @@ class ForkPoolInTheRealModuleTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn('usage: shader_vk.py', p.stdout)
 
-    @unittest.skipUnless(hasattr(os, 'fork'), 'forkpool forks: where fork does not exist final_map runs in order')
+    def test_started_processes_give_the_work_back_in_order_with_what_they_said(self):   # Windows' way; a spawned child loads the script again
+        with tempfile.TemporaryDirectory(prefix='nx2a_spawn_') as d:
+            s = Path(d) / 'work.py'; s.write_text(f'import sys; sys.path.insert(0, {str(ROOT / "nxnative/dm/gfx/tools")!r})\nfrom forkpool import spawn_map\nBASE = 0\n'
+                                                  'def init(n):\n    global BASE\n    BASE = n\n'
+                                                  'def one(n):\n    if n == 70: print("[RED] seventy")\n    return BASE + n\n'
+                                                  'if __name__ == "__main__":\n    seen = []\n    got = spawn_map(one, list(range(100)), 2, init, (1000,), lambda d, t: seen.append((d, t)))\n'
+                                                  '    print(got == [1000 + n for n in range(100)], seen[-1], len(seen))\n', encoding='utf-8')
+            p = subprocess.run([sys.executable, str(s)], capture_output=True, text=True, timeout=120)
+        self.assertEqual((p.returncode, p.stdout.split('\n')[:2]), (0, ['[RED] seventy', 'True (100, 100) 100']), p.stderr)
+
+    @unittest.skipUnless(hasattr(os, 'fork'), 'forkpool forks: where fork does not exist final_map starts processes or threads')
     def test_the_fork_pool_runs_the_work_in_two_children(self):
         snippet = (f'import sys; sys.path.insert(0, {str(ROOT / "nxnative/dm/gfx/tools")!r})\n'
                    'from forkpool import fork_map\n'

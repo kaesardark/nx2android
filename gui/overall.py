@@ -8,6 +8,7 @@ TYPICAL = {'copy the game to this computer': 120, 'build nx_extract': 10, 'extra
            'GLSLC capture': 120, 'UE legacy decode': 90, 'UE shader decode': 60, 'TT archive shaders': 30, 'shader split': 15, 'Vulkan shaders': 200, 'host': 35, 'APK': 3, 'data pack': 10, 'install': 45}
 ALWAYS = ('build nx_extract', 'extract', 'rewrite', 'shader split', 'Vulkan shaders', 'host', 'APK', 'data pack')
 ASKED = {'--mod': 'mods', '--fps60': '60 fps', '--install': 'install'}
+SHADERS = {'translating': (0, .6), 'checking': (.6, .15), 'optimizing': (.65, .1), 'finishing': (.75, .2), 'compressing': (.95, .05)}   # 'Vulkan shaders' goes over the shaders several times: where each pass starts and its share
 OTHER, BASIS = 30, 20   # a stage not listed; seconds before a time left is worth showing
 
 
@@ -28,7 +29,8 @@ class Overall:
             if self.cur in self.ahead: self.ahead = self.ahead[self.ahead.index(self.cur) + 1:]   # those before it are not coming
         elif e == 'step': self.eta = None
         elif e == 'progress' and ev.get('frac') is not None:
-            self.own = max(self.own, ev['frac'] * (.9 if self.cur == 'Vulkan shaders' else 1)); self.eta = ev.get('eta')   # its count starts again for the few shaders translated twice
+            at, width = SHADERS.get((ev.get('step') or '').split(' ')[0], (0, .6)) if self.cur == 'Vulkan shaders' else (0, 1)
+            self.own = max(self.own, at + width * ev['frac']); self.eta = ev.get('eta')
         elif e == 'stage_end': self._end(ev.get('elapsed') or 0)
 
     def _end(self, took):

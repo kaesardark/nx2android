@@ -72,7 +72,7 @@ RU = {
     'TT archive shaders': 'Распаковка архивов с шейдерами', 'Vulkan shaders': 'Шейдеры', 'host': 'Сборка движка', 'APK': 'Сборка APK', 'data pack': 'Упаковка данных игры', 'heap check': 'Проверка памяти',
     'install': 'Установка на устройство', 'checking the inputs': 'проверка файлов', 'building the translator': 'подготовка переводчика', 'translating shaders': 'перевод',
     'translating shaders again': 'повторный перевод части', 'translating shaders again (1D fetch slots)': 'повторный перевод части', 'optimizing vertex shaders': 'оптимизация вершинных',
-    'translating geometry shaders': 'перевод геометрических', 'finishing shaders': 'проверка', 'compressing shaders': 'сжатие', 'compressing the RomFS': 'сжатие файлов игры', 'downloading': 'скачивание',
+    'translating geometry shaders': 'перевод геометрических', 'checking shaders': 'проверка', 'finishing shaders': 'завершение', 'compressing shaders': 'сжатие', 'compressing the RomFS': 'сжатие файлов игры', 'downloading': 'скачивание',
     'finding the device': 'поиск устройства', 'unpacking': 'распаковка',
     # the game languages
     'English (default)': 'Английский (по умолчанию)', 'Japanese': 'Японский', 'French': 'Французский', 'German': 'Немецкий', 'Italian': 'Итальянский', 'Spanish': 'Испанский', 'Dutch': 'Нидерландский',

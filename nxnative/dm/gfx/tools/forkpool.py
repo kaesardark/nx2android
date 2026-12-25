@@ -12,6 +12,11 @@ one pickle; a child that dies leaves the parent without it, and the child's own 
 A child that fails sends its message instead of its share: the parent reads every child's pipe, prints the
 messages and stops. So the failure is read once, as the reason, and not as the other children's broken pipes.
 """
+import concurrent.futures
+import contextlib
+import functools
+import io
+import multiprocessing
 import os
 import pickle
 import sys
@@ -65,3 +70,21 @@ def fork_map(fn, items, jobs=8, init=None):
         raise RuntimeError(f'{len(errors)} of the {len(kids)} forked children failed (their messages are above)')
     results.sort(key=lambda p: p[0])
     return [r for _, r in results]
+
+
+def _told(fn, item):   # in a child: fn(item) and what it printed (a spawned child's own stdout may lead nowhere)
+    text = io.StringIO()
+    with contextlib.redirect_stdout(text): got = fn(item)
+    return got, text.getvalue()
+
+
+def spawn_map(fn, items, jobs, init=None, initargs=(), progress=None):
+    """fn over items in started processes, for Windows, which cannot fork; the results come back in the items' order, progress(done, total) after each. fn is a function of a module or of
+    the script that runs, whose work is under `if __name__ == '__main__'`: every child loads it again, so it pays off from some thousands of items on"""
+    out = []; jobs = max(1, min(jobs, 61))   # 61: as many as Windows can wait for
+    with concurrent.futures.ProcessPoolExecutor(jobs, multiprocessing.get_context('spawn'), init, initargs) as ex:
+        for got, text in ex.map(functools.partial(_told, fn), items, chunksize=32):
+            if text: print(text, end='', flush=True)
+            out.append(got)
+            if progress: progress(len(out), len(items))
+    return out

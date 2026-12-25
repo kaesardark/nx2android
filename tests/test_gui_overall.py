@@ -51,6 +51,12 @@ class T(unittest.TestCase):
     def test_the_count_of_the_running_stage_goes_into_the_time_left(self):
         o = self.make(); self.now += 30; o.on_event(dict(ev='stage', name='Vulkan shaders', step='')); o.on_event(dict(ev='progress', name='Vulkan shaders', frac=.1, eta=900)); self.assertGreater(o.left(), 900)
 
+    def test_the_passes_over_the_shaders_share_their_stage(self):
+        o = self.make(); o.on_event(dict(ev='stage', name='Vulkan shaders', step='')); seen = []
+        for s in ('translating 73,496 shaders', 'checking 9,253 shaders', 'optimizing 9,253 vertex shaders', 'checking 61,305 shaders', 'finishing 73,512 shaders', 'compressing 73,512 shaders'):
+            o.on_event(dict(ev='progress', name='Vulkan shaders', step=s, frac=.99)); seen.append(o.own)
+        self.assertEqual(seen, sorted(seen)); self.assertLess(seen[0], .6); self.assertLess(seen[3], .76); self.assertGreater(seen[-1], .99)
+
     def test_an_install_alone_is_one_stage(self):
         o = Overall(['install', '/d'], clock=lambda: self.now); o.on_event(dict(ev='stage', name='install', step='')); o.on_event(dict(ev='progress', name='install', frac=.5)); self.assertAlmostEqual(o.share(), .5)
 
