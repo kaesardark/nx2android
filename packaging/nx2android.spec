@@ -1,5 +1,6 @@
 # PyInstaller spec of the bundle: python packaging/build_bundle.py runs it (docs/ARCHITECTURE.md "Distribution").
-# One folder, one executable (packaging/nx2android.py) that is both the app and the Python the pipeline runs the engine's tools with. The tools are not
+# One folder, one executable (packaging/nx2android.py) that is both the app and the Python the pipeline runs the engine's tools with. On Windows it is there twice: nx2kami.exe,
+# the app, has no console, or a terminal window would stand behind it; nx2kami-cli.exe has one, for porter and the tools (the app starts it without a window). The tools are not
 # frozen (they run from nxnative/ beside the executable), so the bundle carries the whole standard library and the modules they import.
 import sys
 from pathlib import Path
@@ -20,6 +21,8 @@ a = Analysis([str(ROOT / 'packaging/nx2android.py')], pathex=[str(ROOT)], binari
              excludes=sorted(NOT_STDLIB - {'test'}), noarchive=False)
 pyz = PYZ(a.pure)
 # u: unbuffered, so the GUI gets each progress line as it is printed; X utf8: the engine's tools write their tables with open() and no encoding
-exe = EXE(pyz, a.scripts, [('u', None, 'OPTION'), ('X utf8', None, 'OPTION')], exclude_binaries=True, name='nx2kami', console=True, upx=False,
-          icon=str(ROOT / 'packaging/nx2android.ico') if sys.platform == 'win32' else None)   # the Mac bundle is a folder, not an .app: no icon there
-coll = COLLECT(exe, a.binaries, a.datas, name='nx2kami', upx=False)
+WIN = sys.platform == 'win32'
+exes = [EXE(pyz, a.scripts, [('u', None, 'OPTION'), ('X utf8', None, 'OPTION')], exclude_binaries=True, name=name, console=console, upx=False,
+            icon=str(ROOT / 'packaging/nx2android.ico') if WIN else None)   # the Mac bundle is a folder, not an .app: no icon there
+        for name, console in ((('nx2kami', False), ('nx2kami-cli', True)) if WIN else (('nx2kami', True),))]
+coll = COLLECT(*exes, a.binaries, a.datas, name='nx2kami', upx=False)

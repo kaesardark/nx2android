@@ -87,7 +87,7 @@ With **USB debugging** on (Settings → About → tap *Build number* seven times
 The data folder carries the game's own files, its RomFS (most of the game: often 7 to 18 GB). If the same version of the game is already on the device, dumped for an emulator or copied to the SD card, the app can read it from there instead, so the device keeps one copy. Type the folder of that dump's RomFS (the folder that holds the game's own folders, often called `romfs`) in **RomFS on the device** before you install, or install from the command line:
 
 ```
-nx2kami.exe -m porter install "<Game>-data" --romfs-at /sdcard/<path to the dump>/romfs
+nx2kami-cli.exe -m porter install "<Game>-data" --romfs-at /sdcard/<path to the dump>/romfs
 ```
 
 (`./nx2kami -m porter …` on a Mac.) The installer checks that the folder holds exactly the game's files, gives the app **All files access** (the device does not ask you), does not copy the game's files, and deletes the copy an earlier install left in the app's folder. It compares the names and sizes of all the files, and the content of a sample of them, so a dump of another game version is refused. Later installs, from the app's **Install on device** button too, keep reading that folder; a port of a newer game version needs that version's folder (`--romfs-at` again, or the field). `--romfs-at app` (or `app` in the field) puts the files back in the app's own folder; a folder you chose is left as it is. A folder inside another app's `Android/data` cannot be used: Android lets no app read it. To put the game's files in a folder of your own on the SD card instead, add `--romfs-push` (the **Push the game's RomFS into that folder** box) with an empty folder there.
@@ -97,7 +97,7 @@ nx2kami.exe -m porter install "<Game>-data" --romfs-at /sdcard/<path to the dump
 Android installs apps only to an SD card formatted as internal storage. On a device whose SD card is portable storage, the app stays in internal storage, but its game files (the RomFS, most of the game) can go on the card: tick **Game data on the SD card**, or install with:
 
 ```
-nx2kami.exe -m porter install "<Game>-data" --romfs-at sd
+nx2kami-cli.exe -m porter install "<Game>-data" --romfs-at sd
 ```
 
 The installer copies the game's files into the app's own folder on the card, `Android/data/<package>/files/RomFS`, and gives the app **All files access**. Android deletes that folder when you uninstall the game. A later install, with the box ticked or not, keeps the files on the card and copies only what a new game version changed (files that are not the new version's are deleted). `--romfs-at app` (or `app` in the field) moves the files back into internal storage and deletes them from the card. With no SD card in the device, the install stops before it changes anything. If a USB drive is plugged in too, the SD card is used; with only a USB drive, the files go on it, and the game does not start without it.
@@ -114,4 +114,4 @@ The log at the bottom of the Port tab says why; lines in red are errors. Ask on 
 
 **A touch game does not take some touches.** The on-screen gamepad takes the touches on its buttons and sticks and near them, at the sides of the screen. Open the pause menu (the button at the top centre) and turn the gamepad off: every touch then goes to the game, except a touch on the menu button. For a new port, tick **Touch game** on the Port tab (`--touch`): the gamepad starts hidden. If the game still takes no touch, choose handheld mode in the pause menu: some games read touches only in handheld mode, as on the Switch.
 
-The command line is the same program: `nx2kami.exe -m porter -h` (`./nx2kami -m porter -h` on a Mac or Linux).
+The command line is a program of its own in the same folder: `nx2kami-cli.exe -m porter -h` (`./nx2kami -m porter -h` on a Mac or Linux).
