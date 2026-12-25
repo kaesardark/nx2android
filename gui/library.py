@@ -11,9 +11,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDia
 
 from porter import config
 from gui import theme
+from gui.build_view import BuildView, counted
 from gui.cards import GAME, Covers, Grid, Hero
 from gui.common import LANGUAGES, hms, log_line, path_row, size
-from gui.i18n import genre, language, number, stage, step, tr
+from gui.i18n import genre, language, stage, step, tr
 from gui.runner import Porter, call_json
 
 STATUS = {'ready': ('playable', theme.GREEN), 'mine': ('works for you', theme.GREEN), 'partial': ('partly works', theme.AMBER), 'try': ('can be tried', theme.BLUE),
@@ -96,9 +97,10 @@ class LibraryTab(QWidget):
 
     def _strip(self):   # what runs, or how it ended; hidden until there is something to say
         self.strip = QFrame(); self.strip.setObjectName('strip'); h = QHBoxLayout(self.strip); h.setContentsMargins(14, 7, 8, 7); self.step = QLabel(''); self.step.setWordWrap(True); self.step.setTextFormat(Qt.PlainText)
-        self.prog = QProgressBar(); self.prog.setRange(0, 1000); self.prog.setTextVisible(False); self.prog.setVisible(False); self.log_btn = QPushButton(tr('Log')); self.log_btn.setCheckable(True)
+        self.prog = QProgressBar(); self.prog.setRange(0, 1000); self.prog.setTextVisible(False); self.prog.setFixedHeight(8); self.prog.setVisible(False); self.log_btn = QPushButton(tr('Log')); self.log_btn.setCheckable(True)
         self.stop = QPushButton(tr('Stop the build')); self.stop.clicked.connect(self.cancel); self.stop.setVisible(False)   # here, not on the game's page: it stays in sight whatever game or page is open
-        h.addWidget(self.step, 2); h.addWidget(self.prog, 1); h.addWidget(self.stop); h.addWidget(self.log_btn); self.strip.setVisible(False); return self.strip
+        self.overall = BuildView(lambda s: self.log.appendHtml(log_line(s))); now = QHBoxLayout(); now.addWidget(self.step, 2); now.addWidget(self.prog, 1)   # above, the whole build; under it, the stage it is at
+        v = QVBoxLayout(); v.setSpacing(7); v.addWidget(self.overall); v.addLayout(now); h.addLayout(v, 1); h.setSpacing(12); h.addWidget(self.stop); h.addWidget(self.log_btn); self.strip.setVisible(False); return self.strip
 
     def tell(self, text): self.step.setText(text); self.strip.setVisible(True)
 
@@ -348,18 +350,18 @@ class LibraryTab(QWidget):
             if b.isEnabled() and b.isChecked(): args += ['--mod', m['spec']]
         if self.install.isChecked(): args += ['--install', '--launch'] + (['--replace-signer'] if self.replace.isChecked() else [])
         self.building, self.last_red, self.cancelled, self.t0, self.stages = g['name'], '', False, time.time(), 0
-        self.log.clear(); self.tell(f'{g["name"]}: {tr("starting…")}'); self.prog.setVisible(True); self.prog.setRange(0, 0)
+        self.log.clear(); self.overall.start(args, g['name']); self.tell(tr('starting…')); self.prog.setVisible(True); self.prog.setRange(0, 0)
         self.porter.start(args); self.buttons()
 
     def cancel(self, _=False): self.cancelled = True; self.porter.cancel()
 
     def on_event(self, ev):
-        e = ev.get('ev')
+        e = ev.get('ev'); self.overall.on_event(ev)
         if e in ('stage', 'step', 'progress'):
             if ev.get('n'): self.stages = ev['n']   # only a stage's first event has it
-            count = f'[{ev["k"]}/{self.stages}] ' if ev.get('k') and self.stages else ''; of = size if ev.get('unit') == 'B' else number; done, total = ev.get('done'), ev.get('total')
-            parts = [stage(ev.get('name', '')), step(ev.get('step') or ''), tr('{done} of {total}', done=of(done), total=of(total)) if total and done is not None else '']
-            self.tell(f'{self.building}\n{count}' + ', '.join(filter(None, parts)) + (f' ({tr("{time} left in this step", time=hms(ev["eta"]))})' if ev.get('eta') else ''))
+            count = f'[{ev["k"]}/{self.stages}] ' if ev.get('k') and self.stages > 1 else ''
+            parts = [stage(ev.get('name', '')), step(ev.get('step') or ''), counted(ev)]
+            self.tell(count + ', '.join(filter(None, parts)) + (f' ({tr("{time} left in this step", time=hms(ev["eta"]))})' if ev.get('eta') else ''))
             if ev.get('frac') is not None: self.prog.setRange(0, 1000); self.prog.setValue(int(ev['frac'] * 1000))
             else: self.prog.setRange(0, 0)
         elif e == 'say':
@@ -368,7 +370,7 @@ class LibraryTab(QWidget):
             self.log.appendHtml(log_line(msg))
 
     def on_finished(self, code):
-        took = hms(time.time() - self.t0); self.prog.setVisible(False)
+        took = hms(time.time() - self.t0); self.prog.setVisible(False); self.overall.stop()
         self.tell(f'{self.building}: ' + (tr('done in {time}', time=took) if code == 0 else tr('cancelled') if self.cancelled or code == 130 else
                                                 tr('failed after {time}: {why}', time=took, why=self.last_red or tr('the log says why'))))
         self.buttons(); self.scan()   # its status, and whether to ask how it runs

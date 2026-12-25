@@ -1,5 +1,5 @@
 # The app's languages: tr() takes the English text and gives it in the system's language when it is Russian (NX2A_LANG=en|ru overrides). localize() does it for the texts a finished
-# tab holds, so that app.py's stay as nx2android writes them; what a tab writes later goes through tr(). porter's own messages and the log are English.
+# tab holds, so that app.py's stay as nx2android writes them; what a tab writes later goes through tr(). porter's own messages in the log are English.
 import os, re
 
 from PySide6.QtCore import QLocale
@@ -61,6 +61,8 @@ RU = {
     'How does it run?': 'Как она работает?', 'Works': 'Работает', 'Has problems': 'С проблемами', 'Does not start': 'Не запускается',
     'Folder for the report': 'Папка для отчёта', 'Report saved: {file}. It holds logs and the profile, no keys or game files.': 'Отчёт сохранён: {file}. В нём журналы и профиль, без ключей и файлов игры.',
     # the build
+    'The whole build': 'Вся сборка', '{time} so far': 'прошло {time}', 'about {n} min left': 'осталось примерно {n} мин', 'about a minute left': 'осталось около минуты',
+    '{stage}: done in {time}': '{stage}: готово за {time}', '{stage}: failed after {time}': '{stage}: не вышло через {time}',
     'starting…': 'запуск…', '{time} left in this step': 'до конца этапа {time}', '{done} of {total}': '{done} из {total}', 'done in {time}': 'готово за {time}', 'cancelled': 'отменено', 'failed after {time}: {why}': 'не вышло через {time}: {why}', 'the log says why': 'причина в журнале',
     'Set prod.keys first.': 'Сначала укажите prod.keys.', 'Log': 'Журнал',
     # the stages of a build and their steps (NUMBERED: without the numbers in them)

@@ -999,7 +999,9 @@ def rewrite(py, repo, exe_dir, out, env, logs, g):
         PROG.end(f'{", ".join(mods)}{f" and {len(nros)} NROs" if nros else ""}, reused (inputs unchanged)'); return
     tmp = out.with_name(out.name + '.partial'); rmtree(tmp); tmp.mkdir(parents=True); logs.mkdir(parents=True, exist_ok=True)
     if manifest.is_file(): shutil.copyfile(manifest, tmp / 'nro.tsv')   # refused-only manifests preserve the game's offline registration path too
-    PROG.set(step=', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''), done=0, total=len(names), unit='modules')
+    sizes = {m: src[m].stat().st_size for m in names}; part = dict.fromkeys(names, 0.0)   # counted in bytes: main alone can be nine tenths of the work, so "2 of 3 modules" would stand still for minutes
+    count = lambda: int(sum(sizes[m] * part[m] for m in names))
+    PROG.set(step=', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''), done=0, total=sum(sizes.values()), unit='B')
     procs, logf, todo = {}, {}, list(names)
     notes = {}   # the last progress line of each module: the tools print them (patch_nso.py), and the stage's note follows them
     try:
@@ -1008,7 +1010,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g):
                 m = todo.pop(0); logf[m] = open(logs / f'rewrite_{m}.log', 'w')
                 procs[m] = subprocess.Popen([str(py), str(repo / 'dm/tools/patch_nso.py'), str(src[m]), str(tmp), m], env=env, stdout=logf[m], stderr=subprocess.STDOUT)
             for m in [m for m in procs if procs[m].poll() is not None]:
-                p = procs.pop(m); logf[m].close(); PROG.set(done=len(names) - len(todo) - len(procs))
+                p = procs.pop(m); logf[m].close(); part[m] = 1.0; PROG.set(done=count())
                 if p.returncode:
                     log = logs / f'rewrite_{m}.log'
                     PROG.end(ok=False)
@@ -1019,7 +1021,8 @@ def rewrite(py, repo, exe_dir, out, env, logs, g):
                 text = tail_line(logs / f'rewrite_{m}.log')
                 if text.startswith('progress:') and notes.get(m) != text:
                     notes[m] = text
-                    PROG.set(note=f'{m}: {text[len("progress:"):].strip()}')
+                    if (at := re.match(r'progress: ([\d.]+) MB of ([\d.]+) MB', text)) and float(at[2]): part[m] = min(float(at[1]) / float(at[2]), 1.0)
+                    PROG.set(done=count(), note=f'{m}: {text[len("progress:"):].strip()}')
             time.sleep(0.2)
     finally:   # an error or an interrupt stops the other rewrites
         for p in procs.values():

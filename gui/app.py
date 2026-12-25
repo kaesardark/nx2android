@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
 
 from porter import config
 from gui import theme
+from gui.build_view import BuildView
 from gui.cards import rail_icon
 from gui.common import LANGUAGES, hms, log_line, path_row, size
 from gui.i18n import localize, stage, step, tr
@@ -173,6 +174,7 @@ class PortTab(QWidget):
         v.addLayout(bar)
 
         self.step = QLabel(''); self.prog = QProgressBar(); self.prog.setTextVisible(False); self.prog.setRange(0, 1000); self.prog.setValue(0)
+        self.overall = BuildView(self.append); v.addWidget(self.overall)   # the whole build's bar, above its stage's
         v.addWidget(self.step); v.addWidget(self.prog)
         split = QSplitter(Qt.Vertical)
         self.stages = QTreeWidget(); self.stages.setHeaderLabels(['', 'Stage', 'Result', 'Time']); self.stages.setRootIsDecorated(False)
@@ -308,7 +310,7 @@ class PortTab(QWidget):
         self.result = self.result if keep else None; self.t0 = time.time(); self.cancelled = False
         for b in (self.port_btn, self.open_btn, self.inst_btn): b.setEnabled(False)
         self.cancel_btn.setEnabled(True); self.lock(True)
-        self.append('$ porter ' + ' '.join(f'"{a}"' if ' ' in a else a for a in args))
+        self.append('$ porter ' + ' '.join(f'"{a}"' if ' ' in a else a for a in args)); self.overall.start(args)
         self.porter.start(args)
 
     def cancel(self):
@@ -324,7 +326,7 @@ class PortTab(QWidget):
         return it
 
     def on_event(self, ev):
-        e = ev.get('ev')
+        e = ev.get('ev'); self.overall.on_event(ev)
         if e == 'stage':
             self.cur = ev; it = self.item(ev['k'], ev['name']); it.setText(0, '▶'); it.setData(0, Qt.UserRole, time.time())
             self.step.setText(f'[{ev["k"]}/{ev["n"]}] {stage(ev["name"])}' + (f' · {ev["step"]}' if ev.get('step') else '')); self.prog.setRange(0, 0)
@@ -357,7 +359,7 @@ class PortTab(QWidget):
         for w in self.asks: w.setEnabled(not on)
 
     def on_finished(self, code):
-        self.cancel_btn.setEnabled(False); self.lock(False)
+        self.cancel_btn.setEnabled(False); self.lock(False); self.overall.stop()
         self.update_port_button()
         if self.result: self.open_btn.setEnabled(True); self.inst_btn.setEnabled(True)   # after a failed install too: to try it again
         took = hms(time.time() - self.t0)

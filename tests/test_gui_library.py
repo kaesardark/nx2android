@@ -139,11 +139,27 @@ class Library(unittest.TestCase):
         t.on_finished(1); self.assertTrue(all(w.isEnabled() for w in held))
 
     def test_the_strip_counts_what_is_done(self):
-        t = self.tab(); t.building = 'Wolf'; t.on_event(dict(ev='stage', k=5, n=9, name='Vulkan shaders', step=''))
+        t = self.tab(); t.on_event(dict(ev='stage', k=5, n=9, name='Vulkan shaders', step=''))
         t.on_event(dict(ev='progress', k=5, name='Vulkan shaders', step='translating 19,166 shaders', done=1200, total=19166, unit='', frac=.06, eta=62))
-        self.assertEqual(t.step.text(), 'Wolf\n[5/9] Шейдеры, перевод, 1\u00a0200 из 19\u00a0166 (до конца этапа 1:02)'); self.assertEqual(t.prog.value(), 60)
+        self.assertEqual(t.step.text(), '[5/9] Шейдеры, перевод, 1\u00a0200 из 19\u00a0166 (до конца этапа 1:02)'); self.assertEqual(t.prog.value(), 60)
         t.on_event(dict(ev='progress', k=2, name='copy the game to this computer', done=2**30, total=2**31, unit='B')); self.assertIn('1.0 GB из 2.0 GB', t.step.text())
-        t.on_event(dict(ev='step', k=3, name='rewrite', step='main, subsdk0, sdk and 1 NROs')); self.assertEqual(t.step.text(), 'Wolf\n[3/9] Переработка кода игры')
+        t.on_event(dict(ev='step', k=3, name='rewrite', step='main, subsdk0, sdk and 1 NROs')); self.assertEqual(t.step.text(), '[3/9] Переработка кода игры')
+        t.on_event(dict(ev='stage', k=1, n=1, name='copy the game to this computer', step='')); self.assertEqual(t.step.text(), 'Копирование игры на компьютер')   # numbered apart from the build's stages
+
+    def test_the_whole_build_has_its_own_bar_and_time(self):
+        t = self.tab(); self.assertTrue(t.overall.isHidden()); self.started(t); self.assertFalse(t.overall.isHidden()); w = t.overall; now = w.t0; w.clock = w.all.clock = lambda: now
+        self.assertEqual(w.text.text(), 'Wolf: 0 %, прошло 0:00'); t.on_event(dict(ev='stage', k=4, n=9, name='rewrite', step='')); now += 60; t.on_event(dict(ev='stage_end', k=4, name='rewrite', elapsed=60))
+        self.assertGreater(w.bar.value(), 100); self.assertRegex(w.text.text(), r'^Wolf: \d+ %, прошло 1:00, осталось примерно \d+ мин$'); t.on_finished(0); self.assertTrue(t.overall.isHidden()); self.assertFalse(w.timer.isActive())
+
+    def test_the_log_tells_each_stage_and_is_never_silent_for_long(self):
+        t = self.tab(); self.started(t); w = t.overall; now = w.t0; w.clock = w.all.clock = lambda: now; got = []; w.write = lambda s: got.append(s.split('] ', 1)[1])
+        t.on_event(dict(ev='stage', k=4, n=9, name='rewrite', step='checking the inputs')); t.on_event(dict(ev='progress', k=4, name='rewrite', done=2**20, total=2**21, unit='B', frac=.5)); self.assertEqual(got, ['[4/9] Переработка кода игры…', '    проверка файлов'])
+        for _ in range(65): now += 1; w.tick()
+        self.assertEqual(got[2:], ['    Переработка кода игры: 1.0 MB из 2.0 MB, прошло 0:30', '    Переработка кода игры: 1.0 MB из 2.0 MB, прошло 1:00']); del got[:]
+        for i in (1, 2): t.on_event(dict(ev='step', k=4, name='rewrite', step=f'{i} of 9 files on the device'))
+        t.on_event(dict(ev='stage_end', k=4, name='rewrite', ok=True, summary='main', elapsed=65)); self.assertEqual(got, ['    1 of 9 files on the device', 'Переработка кода игры: готово за 1:05 (main)'])
+        for _ in range(65): now += 1; w.tick()
+        self.assertEqual(len(got), 2)   # between stages there is nothing to repeat
 
     def test_the_log_is_readable(self):
         from PySide6.QtGui import QTextCursor
