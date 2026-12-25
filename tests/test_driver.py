@@ -267,6 +267,11 @@ class HostTest(unittest.TestCase):   # porter host's update(): its refusals, the
             with zipfile.ZipFile(apk) as z: self.assertEqual(z.read('assets/font/ui.bin'), UI_FONT.read_bytes())   # the overlay font an older port lacks
             self.assertEqual(dev.ops[-3:], ['pull', 'am', 'install'])
 
+    def test_a_development_host_in_a_release_app(self):   # --debug: it takes DM_CTL; the next plain update builds the release host again
+        for debug in (True, None):
+            self.builds.clear(); dev = HostDevice(self.t / 'a.apk', self.files(), False); out = self.host.update(dev, PKG, jobs=2, debug=debug)
+            self.assertEqual((out['debug'], '--release' in self.builds[0]), (bool(debug), not debug)); self.assertIsNotNone(dev.installed_apk)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -7,7 +7,7 @@ import hashlib, importlib.util, json, os, re, shlex, shutil, sys, time, tracebac
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from porter import config, datapack, dumps, fpslocker, install, mods, paths, profiles, product_cache, romfs_pack, toolchain
+from porter import config, datapack, dumps, firmware, fpslocker, install, mods, paths, profiles, product_cache, romfs_pack, toolchain
 from porter.adb import NO_ADB, Adb, AdbError
 from porter.paths import DM, NXNATIVE
 from porter.upstream import BuildError, PROG, android_profile, game, nacp, nsp, profile_guess, say, settings_registry, trinity, uepak
@@ -56,6 +56,7 @@ class Options:
     out: Path = None                   # where the APK and the data pack go (default: the game folder)
     version: str = ''                  # v<N> to pack (default: the newest in the folder)
     language: str = ''                 # a code, a name or system (default: English)
+    any_language: bool = False         # a language the game lacks: go on with English or the game's first one (the library: one setting serves every game)
     app_name: str = ''                 # the launcher label (default: the game's name in its control data)
     icon: Path = None                  # --icon: a picture as the app's icon instead of the game's (a collection's games all carry the collection's)
     install: bool = False              # install on the device after packing
@@ -74,6 +75,7 @@ class Options:
     firmware: Path = None              # the player's system content files (.nca), for the profile's sysdata titles (extract_sysdata; DM_SYSDATA, dm/host/hle_fs.c)
     mt_replay: bool = False            # multithread replay: DM_VK_MT_REPLAY=1 in env.txt (dm/android/gfx_vk_dq.c), after the profile's env rows
     touch: bool = False                # a game played by touch: the on-screen gamepad starts hidden (TOUCH_SETTINGS), so it takes none of the game's touches
+    settings: list = None              # NAME=VALUE pause-menu defaults of the first launch over the profile's (--setting; android_profile.SETTINGS)
     no_menu_button: bool = False       # no on-screen menu button: DM_MENU_BUTTON=0 in env.txt (dm/android/front_android.c g_menu_btn); Back opens the menu (issue #397)
     native_keyboard: bool = False      # optional Unicode Android IME (requires SDK/JDK)
     external_display: bool = False     # compile the optional external-screen activity with the Android SDK
@@ -111,6 +113,16 @@ def aspect_ratio(s):
     return r if 1 / 8 <= r <= 8 else None
 
 
+def setting_values(rows):
+    """{name: value} of --setting NAME=VALUE rows, checked against the pause menu's settings (android_profile.SETTINGS)"""
+    out = {}
+    for r in rows or ():
+        k, _, v = r.partition('=')
+        if v not in android_profile.SETTINGS.get(k, ()): raise BuildError(f'--setting {r}: ' + ', '.join(f'{n}={"|".join(vs)}' for n, vs in android_profile.SETTINGS.items()))
+        out[k] = v
+    return out
+
+
 def driver_lib_name(path):
     """The name --vulkan-driver's library gets in the APK: the package manager extracts only lib*.so from lib/<abi>/, so a driver named otherwise (Mr Purple's
     Turnip T30 is vulkan.purple.so, other Turnip builds vulkan.freedreno.so) never reached the app's library folder, and adrenotools fell back to the system's driver"""
@@ -145,6 +157,15 @@ TOUCH_SETTINGS = {'overlay': '0'}
 
 MIIMODEL_TITLE = 0x0100000000000802
 FONT_TITLES = (0x0100000000000811, 0x0100000000000810, 0x0100000000000814, 0x0100000000000813, 0x0100000000000812)   # FontStandard, FontNintendoExtension, FontChineseSimplified, FontChineseTraditional, FontKorean (hle_sdk16.c font_get)
+def pick_language(asked, have, any_language=False):   # the code a port is made with; have: the game's languages. one it lacks stops the port, or with any_language gives way to English or the game's first
+    if asked and asked.strip().lower() == 'system': return 'system'
+    want = nsp.language_code(asked) if asked else 'en-US'
+    if not want: raise BuildError(f'unknown game language {asked!r}')
+    lang = nsp.game_language(want, bool(asked) and not any_language, have)
+    if asked and lang.split('-')[0] != want.split('-')[0]: say(f'the game has no {want}: it is built in {lang} (it has {nsp.language_list(have)})')
+    return lang
+
+
 def sysdata_no_firmware(name, ids):   # the one [RED] line for a profile whose system data is not given (--firmware): what the host draws in its place
     text = f'{name} reads system data from the console\'s firmware ({", ".join(f"{t:016x}" for t in ids)}); without --firmware <your firmware dump\'s system content folder> the host\'s stand-in is used'
     if MIIMODEL_TITLE in ids: text += ' and those parts draw nothing (MiiModel: the Mii heads)'
@@ -158,8 +179,8 @@ FONT_STANDARD = 0x0100000000000811   # the title every profile that crashed on A
 def sysdata_needs_firmware(name, ids):   # the error for a profile whose game does not start without the console's standard shared font, when neither --firmware nor --shared-font gives one
     return (f'{name} needs your console\'s firmware, so nothing was ported. At start the game reads the console\'s shared fonts '
             f'({", ".join(f"{t:016x}" for t in ids if t in FONT_TITLES)}), which come from the firmware; Android\'s own font lacks the U+25A1 glyph it looks up, '
-            'so without them the game crashes at start. Set the folder of your firmware dump (its .nca files): in the app, Setup tab, Settings, Firmware folder, '
-            'then Save and check; on the command line, porter config firmware <folder> once, or --firmware <folder> for this port. '
+            'so without them the game crashes at start. Set your firmware dump (the folder with its .nca files, or a .zip of it): in the app, Setup tab, Settings, Firmware folder, '
+            'then Save and check; on the command line, porter config firmware <folder or .zip> once, or --firmware <folder or .zip> for this port. '
             'Or give --shared-font <ttf> with a font that has U+25A1')
 
 VERCODE_OFFSET_MAX = 65535   # Switch versions are 65536 apart (v65536, v131072): a rebuild of one, offset by this much at most, stays below the next one's port
@@ -226,6 +247,21 @@ def unity_stack(tsv, markers):
     if not markers & {'Unity', 'Unity IL2CPP'}: return None
     m = re.search(r'^mem_stack\t(\S+)', tsv.read_text(encoding='utf-8'), re.M)
     return grow_stack(tsv, max(0, UNITY_STACK - (int(m.group(1), 0) if m else 0x10000000)), 'as Horizon has, for Unity\'s bursts of threads with 8 and 16 MB stacks')
+
+
+# Host switches a provisional profile gets from its engine, by an extension among the game's biggest files (game.tsv romfs_marker, zip_store): (extension, engine, KEY=VALUE, why)
+ENGINE_ENV = [('.ttarch2', 'Telltale Tool', 'DM_NVN_CPU_TEX2D_FIRST_USE=1',
+               'the CPU fills its uncompressed 2D textures (baked shadow maps, ink lines), which the host leaves empty by default; they then read 0, and what they cover is black')]
+def engine_env(d):
+    """The ENGINE_ENV rows for the provisional profile in d go into its android.tsv, on every build: a profile an older porter wrote gets them too. A switch the file already sets keeps its
+    value. The Wolf Among Us Remastered has 8,396 one-channel textures of this kind, and its characters and rooms came out as black shapes. → [(engine, KEY=VALUE)] added"""
+    words = {w.lower() for l in (d / 'game.tsv').read_text(encoding='utf-8').splitlines() if l.split('\t')[0] in ('romfs_marker', 'zip_store') for w in re.findall(r'\.\w+', l)}
+    t = d / 'android.tsv'; text = t.read_text(encoding='utf-8'); out = []
+    for ext, name, kv, why in ENGINE_ENV:
+        if ext not in words or re.search(rf'^env\t{kv.split("=")[0]}=', text, re.M): continue
+        text = text.rstrip('\n') + f'\n# porter: {name}: {why}\nenv\t{kv}\n'; out.append((name, kv))
+    if out: t.write_text(text, encoding='utf-8')
+    return out
 
 
 def grow_stack(tsv, add, why):   # mem_stack and mem_reserve + add bytes, with a comment that says why
@@ -346,13 +382,14 @@ class Port:
         if o.shared_font:
             o.shared_font = Path(o.shared_font).expanduser().resolve()
             if not o.shared_font.is_file() or o.shared_font.suffix.lower() != '.ttf': raise BuildError(f'--shared-font: not a .ttf font: {o.shared_font}')
+        setting_values(o.settings)   # a wrong one fails now, not at the data pack
         o.mods = [str(m) for m in o.mods or [] if str(m).strip()]
         for m in o.mods:   # a missing mod fails now, not after the extraction (its contents are read in user_mods)
             if not Path(m.rsplit(mods.SPLIT, 1)[0] if mods.SPLIT in m else m).expanduser().exists(): raise BuildError(f'--mod: no such file or folder: {m}')
         if o.aspect and not aspect_ratio(o.aspect): raise BuildError(f'--aspect {o.aspect}: give the picture\'s width:height, such as 21:9')
         if fw := o.firmware or self.cfg.get('firmware'):
             o.firmware = Path(fw).expanduser().resolve()
-            if not o.firmware.is_dir(): raise BuildError(f'--firmware: not a folder: {o.firmware}')
+            firmware.check(o.firmware)
         keys = o.keys or self.cfg.get('keys')
         if not keys: raise BuildError('no prod.keys: give -k / --keys, or set it once with `porter config keys <path>`')
         o.keys = Path(keys).expanduser().resolve()
@@ -479,6 +516,8 @@ class Port:
         if not (d / 'android.tsv').is_file():
             (d / 'android.tsv').write_text(f'# Written by porter for an experimental port: the game has not been brought up on Android\nstatus\texperimental\n'
                                           f'package\torg.nx2a.t{tid.lower()}\norientation\tlandscape\n', encoding='utf-8')
+        if g is None:
+            for name, kv in engine_env(d): say(f'{name}: {kv}')
         self.use_profile_dir(pdir, first=True)
         g = game.load(tid)
         return g, android_profile.AndroidProfile(g)
@@ -546,12 +585,7 @@ class Port:
         self.display = nacp.version(self.game / 'control.nacp') or nacp.version(self.base / 'control.nacp') or '1.0'
         lang_in = o.language or self.cfg.get('language')
         self.languages = nacp.languages(self.game / 'control.nacp') or nacp.languages(self.base / 'control.nacp')
-        if lang_in and lang_in.strip().lower() == 'system':
-            self.lang = 'system'
-        else:
-            want = nsp.language_code(lang_in) if lang_in else 'en-US'
-            if not want: raise BuildError(f'unknown game language {lang_in!r}')
-            self.lang = nsp.game_language(want, bool(lang_in), self.languages)
+        self.lang = pick_language(lang_in, self.languages, o.any_language)
         say(f'app: {self.app_name} {self.display} ({self.package}), game language {self.lang}')
 
     def mem_profile(self):
@@ -602,9 +636,9 @@ class Port:
         if not self.o.firmware:
             say(f'[RED] {sysdata_no_firmware(self.g.get("name", self.g.id), ids)}')
             return None
-        PROG.stage('extract system data')
+        PROG.stage('extract system data'); dump = firmware.folder(self.o.firmware)   # a zip is unpacked here, the first time
         for t in ids:
-            nsp.run([nx, self.o.keys, '--sysdata', self.o.firmware, f'{t:016x}', out / f'{t:016x}'], self.logs / 'sysdata.log', env=self.env)
+            nsp.run([nx, self.o.keys, '--sysdata', dump, f'{t:016x}', out / f'{t:016x}'], self.logs / 'sysdata.log', env=self.env)
         PROG.end(f'{need} from {self.o.firmware}')
         return out
 
@@ -1374,7 +1408,7 @@ class Port:
                              aoc=self.aoc, sysdata=self.sysdata, romfs_mods=getattr(self, 'mod_romfs', []), language=self.lang, languages=self.languages, package=self.package,
                              env=self.fps_env + font_env + zenv + (['DM_VK_MT_REPLAY=1'] if self.o.mt_replay else [])
                              + (['DM_MENU_BUTTON=0'] if self.o.no_menu_button else []) + ([f'DM_PRESENT_ASPECT={self.o.aspect}'] if self.o.aspect else [])
-                             + ([f'DM_VK_DRIVER={driver_lib_name(self.o.vulkan_driver)}'] if self.o.vulkan_driver else []), settings=TOUCH_SETTINGS if self.o.touch else None,
+                             + ([f'DM_VK_DRIVER={driver_lib_name(self.o.vulkan_driver)}'] if self.o.vulkan_driver else []), settings={**setting_values(self.o.settings), **(TOUCH_SETTINGS if self.o.touch else {})},
                              files={**self.fps_files, **font_files, **({'vk_pipelines.seed.bin': self.o.pipelines} if self.o.pipelines else {})}, profile_h=getattr(self, 'profile_h', None),
                              progress=lambda what: PROG.set(step=f'linking {what}'))
         self.data_path = dst; self.result['data'] = str(dst)

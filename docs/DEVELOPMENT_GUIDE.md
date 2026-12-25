@@ -1,6 +1,6 @@
 # Development guide
 
-How to run nx2android from the repository, build the player's bundle and send changes. Players need none of this: the [README](../README.md) and [packaging/INSTALL.md](../packaging/INSTALL.md) cover the app. How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md).
+How to run nx2kami from the repository, build the player's bundle and send changes. Players need none of this: the [README](../README.md) and [packaging/INSTALL.md](../packaging/INSTALL.md) cover the app. How the pieces fit together: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Setup from the repository
 
@@ -60,6 +60,26 @@ Set **Game language** to **Follow Android system language** in the GUI, or pass 
 At launch the Android host maps the device's locale to a language supported by the game.
 Restart the app after changing the device language.
 
+### Library
+
+The app's **Library** tab from the command line:
+
+```
+python -m porter config games "D:\Switch"
+python -m porter targets
+python -m porter firmware <folder or .zip>
+python -m porter tidy
+python -m porter config target rp6
+python -m porter library
+python -m porter plan <title ID>
+python -m porter build <title ID> --mod "D:\Switch\Game\Translation" --install
+python -m porter verdict <title ID> works
+python -m porter report <title ID> --out .
+python -m porter info <title ID>
+```
+
+`build` tries a game that has no profile, as `port --experimental` does. `--for "Adreno 730"` builds for a device that is not in the catalogue. `info` needs the credentials of IGDB (`porter config igdb_id`, `igdb_secret`) or ScreenScraper (`ss_dev`, `ss_dev_password`). How it works: [ARCHITECTURE.md](ARCHITECTURE.md), **Library**.
+
 ### Saves
 
 `porter saves` does what the app's **Saves** tab does (see the README's [Saves](../README.md#saves)):
@@ -91,6 +111,8 @@ python -m porter driver --system --package org.nx2a.supermario3dworld
 python -m porter host --package org.nx2a.supermario3dworld
 ```
 
+`--debug` puts a development host in a release app, so a drawing error can be looked into without a new port: with a `DM_CTL=<file>` row in the app's `env.txt` it reads commands from that file while the game runs (`dm/host/hle_hid.c` lists them). The same command without `--debug` brings the release host back.
+
 It refuses when the game's code on the device was rewritten with other rewriter sources than this checkout's; then port the game again from its files. It also refuses a host built from another profile header than this checkout's (another layout, `--alias-headroom` or a derived profile); a header that differs only by defines added later that are off (`ADDED_DEFINES` in `porter/host.py`) is accepted. The data pack is not changed. How it works: [ARCHITECTURE.md](ARCHITECTURE.md#the-port).
 
 ## Layout
@@ -121,7 +143,7 @@ python packaging/build_bundle.py
 
 On Windows, `build_bootloader.py` compiles PyInstaller's launcher on this PC (it needs the Microsoft C++ Build Tools), because a few antivirus engines flag the prebuilt one every PyInstaller app shares. Run it again after installing or upgrading PyInstaller.
 
-`dist/nx2android/` and `dist/nx2android-<version>-<os>-<cpu>.zip` (`windows-x64`, `macos-arm64`, `linux-x64`, `linux-arm64`): the app, the committed `nxnative/` and the install guide; no toolchains, keys or game files. Publishing a release builds the macOS, Windows and Linux zips on GitHub's runners and attaches them (`.github/workflows/release-macos.yml`, `release-windows.yml`, `release-linux.yml`, which builds both Linux cpus on Ubuntu 24.04 (`ubuntu-latest` for x64, so the system libraries the bundle carries are never older than glibc 2.39); `--clobber` replaces a zip of the same name, so do not upload them by hand). The Linux workflow also packs each Linux bundle as `nx2android-<version>-linux-<cpu>.AppImage` (`packaging/build_appimage.py`, on Linux after `build_bundle.py`; it downloads appimagetool and the AppImage runtime at pinned versions) and starts it once as a check. An AppImage is a read-only mount at a new path each launch, so the app copies `nxnative/` to the user folder once for each AppImage and runs the engine from there (`porter/paths.py` `engine_copy`). Run either workflow by hand (Actions → Run workflow) for a test build of a branch, kept as the run's artifact.
+`dist/nx2kami/` and `dist/nx2kami-<version>-<os>-<cpu>.zip` (`windows-x64`, `macos-arm64`, `linux-x64`, `linux-arm64`): the app, the committed `nxnative/` and the install guide; no toolchains, keys or game files. Publishing a release builds the macOS, Windows and Linux zips on GitHub's runners and attaches them (`.github/workflows/release-macos.yml`, `release-windows.yml`, `release-linux.yml`, which builds both Linux cpus on Ubuntu 24.04 (`ubuntu-latest` for x64, so the system libraries the bundle carries are never older than glibc 2.39); `--clobber` replaces a zip of the same name, so do not upload them by hand). The Linux workflow also packs each Linux bundle as `nx2android-<version>-linux-<cpu>.AppImage` (`packaging/build_appimage.py`, on Linux after `build_bundle.py`; it downloads appimagetool and the AppImage runtime at pinned versions) and starts it once as a check. An AppImage is a read-only mount at a new path each launch, so the app copies `nxnative/` to the user folder once for each AppImage and runs the engine from there (`porter/paths.py` `engine_copy`). Run either workflow by hand (Actions → Run workflow) for a test build of a branch, kept as the run's artifact.
 
 ## Android motion
 

@@ -64,6 +64,12 @@ class RewriteJobs(unittest.TestCase):
         self.assertFalse(self.active)
         self.assertTrue(all(child.log.closed for child in self.children))
 
+    def test_the_stage_counts_the_bytes_of_the_modules(self):   # not the modules: "2 of 3" stands still while a big main is rewritten
+        (self.exe / 'main').write_bytes(b'NSO0' + bytes(996)); total = 1000 + 2 * 0x54
+        with mock.patch.object(nsp, 'tail_line', side_effect=lambda p: 'progress: 20.0 MB of 80.0 MB (9/90 pieces)' if p.name == 'rewrite_main.log' else ''): self.rewrite('3')
+        sets = [c.kwargs for c in nsp.PROG.set.call_args_list]; self.assertIn(dict(total=total, unit='B'), [{k: s[k] for k in ('total', 'unit')} for s in sets if 'total' in s])
+        done = [s['done'] for s in sets if 'done' in s]; self.assertIn(250, done); self.assertEqual((done, done[-1]), (sorted(done), total))
+
     def test_one_job_serializes_all_modules(self):
         self.rewrite('1')
         self.assertEqual(self.peak, 1)

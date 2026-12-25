@@ -41,6 +41,9 @@ int main(void) {
     b[0x10] ^= 1; CHECK(udiff(a, b) == 0, "user contexts of different steady sources: 0");
     b[0x10] ^= 1; a[0xcc] = b[0xcc] = 1; CHECK(udiff(a, b) == 0, "automatic correction on in both: 0");
     a[0xcc] = 0; CHECK(udiff(a, b) == 3600 * 1000000000LL, "automatic correction in one only: the difference");
+    int (*steady)(int64_t *) = hook("_ZN2nn4time37GetStandardSteadyClockCurrentTimespecEP8timespec");   // SDK 22's clock_gettime(CLOCK_MONOTONIC)
+    int64_t t[2] = {-1, -1}; uint64_t n0 = guest_ns(); int sr = steady ? steady(t) : -1; uint64_t n1 = guest_ns(), n = (uint64_t)t[0] * 1000000000ull + (uint64_t)t[1];
+    CHECK(sr == 0 && t[1] >= 0 && t[1] < 1000000000 && n0 <= n && n <= n1, "the monotonic timespec is the guest clock");
     printf("time: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

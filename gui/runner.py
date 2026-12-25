@@ -8,11 +8,15 @@ from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 from porter.paths import REPO
 
 
+def python():   # what runs porter: this Python, or in the Windows bundle the app's twin that has a console (packaging/nx2android.spec)
+    return str(REPO / 'nx2kami-cli.exe') if os.name == 'nt' and getattr(sys, 'frozen', False) else sys.executable
+
+
 def _porter(parent, args):   # a porter process in its own session, so cancel() can stop its children with it
     e = QProcessEnvironment.systemEnvironment()
     e.insert('PYTHONIOENCODING', 'utf-8'); e.insert('PYTHONUNBUFFERED', '1')
     p = QProcess(parent)
-    p.setProgram(sys.executable); p.setArguments(['-m', 'porter', *args]); p.setWorkingDirectory(str(REPO)); p.setProcessEnvironment(e)
+    p.setProgram(python()); p.setArguments(['-m', 'porter', *args]); p.setWorkingDirectory(str(REPO)); p.setProcessEnvironment(e)
     if os.name != 'nt': p.setUnixProcessParameters(QProcess.UnixProcessFlag.CreateNewSession)
     return p
 
@@ -56,7 +60,7 @@ class Porter(QObject):
 
     def cancel(self):
         if not self.running(): return
-        if os.name == 'nt': subprocess.run(['taskkill', '/T', '/F', '/PID', str(self.p.processId())], capture_output=True)
+        if os.name == 'nt': subprocess.run(['taskkill', '/T', '/F', '/PID', str(self.p.processId())], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)   # the app has no console: taskkill would open one
         else:
             with contextlib.suppress(ProcessLookupError, PermissionError): os.killpg(self.p.processId(), signal.SIGKILL)   # it ended just now (macOS refuses a zombie's group with EPERM)
 

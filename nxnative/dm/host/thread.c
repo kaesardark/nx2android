@@ -25,3 +25,6 @@ void guest_thread_init(void) {
     void **prev = pthread_getspecific(g_keyown); if (prev) own_free(prev);   // re-initialised on the same thread: free the previous set first (the new one is what the slots now point to)
     pthread_setspecific(g_keyown, own);
 }
+// The thread's own handle in its thread-local region (+0x110), which the kernel fills in on the console and every module only reads. SDK 22's locks (InternalCriticalSection, SlimMutex) take the owner's tag
+// from there and no longer from the thread object: left 0, a free lock (tag 0) reads as held by the current thread, and the SDK's first pthread_mutex_lock aborts in its constructors (The Wolf Among Us Remastered, SDK 22.2.5)
+void guest_thread_handle(uint32_t handle) { *(uint32_t *)((uint8_t *)dm_tsd_get(g_keytlr) + 0x110) = handle; }

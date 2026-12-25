@@ -5,6 +5,8 @@
   </picture>
 </h1>
 
+**nx2kami** is a library app built on [nx2android](https://github.com/shirai91/nx2android): it finds your games, picks the driver for your device, and lets you try games that are not in the list below. How to install and use it: [packaging/INSTALL.md](packaging/INSTALL.md).
+
 Port your own Nintendo Switch games to Android, natively: the game's own arm64 code runs on the device, with the Switch's system services stood in for by a host and NVN graphics replayed on Vulkan. Pick the game's folder, click **Port**, and get an APK plus the game's data, installed on your device if you like. Bring your own game files and keys; nothing from any game is in this repository.
 
 This is the Android port of [nxnative](https://github.com/seedds/nxnative), which does the same on iPhone and iPad. Supported games: [Games](#games).
@@ -87,7 +89,7 @@ A game that is not in this list is not supported yet. The games we look at next,
 
 1. Download `nx2android-<version>-windows-x64.zip` (Windows), `nx2android-<version>-macos-arm64.zip` (Mac with Apple silicon), `nx2android-<version>-linux-x64.zip` (Linux on a PC) or `nx2android-<version>-linux-arm64.zip` (Linux on ARM) from [Releases](https://github.com/shirai91/nx2android/releases/latest), unzip it and start **nx2android** (on a Mac, see [packaging/INSTALL.md](packaging/INSTALL.md#1-start-the-app) first). On Linux you can take the `nx2android-<version>-linux-x64.AppImage` or `-linux-arm64.AppImage` instead: make it executable and start it.
 2. **Setup** tab: click **Download missing tools** (the Android NDK, the .NET SDK and platform-tools, about 1 GB, from Google and Microsoft), then set your **prod.keys**. Every line turns green.
-3. **Port** tab: choose the folder with the game's NSP, XCI, NSZ or XCZ files (base game, update, DLC) and click **Port**.
+3. **Library** tab: choose the folders with your games and your device, then a game, and click **Build** ([packaging/INSTALL.md](packaging/INSTALL.md#3-library-tab)). It also tries games that are not in the list above. Or do it by hand, one folder at a time, in the **Port** tab: choose the folder with the game's NSP, XCI, NSZ or XCZ files (base game, update, DLC) and click **Port**.
 4. Tick **Install on the device when done** with the device plugged in and USB debugging on, or copy the APK and the data folder yourself.
 
 Pokémon Legends: Arceus and Pokémon Legends: Z-A keep their shaders in Oodle-compressed archives, which the port decodes with the game's own decoder. On a Mac with Apple silicon and the Xcode command-line tools the port runs that decoder in the Mac host it builds itself, so nothing has to be plugged in; on Windows, on Linux, and on a Mac without them the decoder runs on the Android device: have platform-tools (adb) from step 2, and plug in the device with USB debugging on before you click **Port**.

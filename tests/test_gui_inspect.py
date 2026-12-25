@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen'); os.environ['NX2A_LANG'] = 'en'   # the texts asked for below, on a Russian system too
 try:
     from PySide6.QtCore import QEvent, QEventLoop, QObject, QProcess, QTimer
     from PySide6.QtGui import QTextDocument
@@ -186,7 +186,9 @@ class PortTabState(unittest.TestCase):
             try: os.kill(pid, 0); return True
             except ProcessLookupError: return False
         script = 'import subprocess, sys; c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]); print(c.pid, flush=True); c.wait()'
-        real = runner._porter
+        real = runner._porter   # and in the Windows bundle it is the program with a console, not the app itself
+        with patch.object(runner.os, 'name', 'nt'), patch.object(runner.sys, 'frozen', True, create=True): twin = runner.python()
+        self.assertEqual((Path(twin).name, runner.python()), ('nx2kami-cli.exe', sys.executable))
         def child(parent, args):
             p = real(parent, args); p.setArguments(['-c', script]); return p
         porter, said, loop = runner.Porter(self.tab), [], QEventLoop()

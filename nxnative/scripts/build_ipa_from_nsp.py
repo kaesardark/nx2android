@@ -586,6 +586,14 @@ def can_clone(d):   # whether this volume supports APFS clones (nx_extract uses 
         rmtree(a); rmtree(b)
 
 
+def plain_modules(exefs):
+    """The code modules in ZBIC (firmware 22's NSO compression, dm/tools/zbic.py) stored uncompressed, once, right after the extraction: everything after it reads LZ4 or stored segments"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'dm/tools')); import zbic
+    try: done = zbic.plain(exefs) if exefs.is_dir() else []
+    except ValueError as e: raise BuildError(f'{exefs}: {e}') from None
+    if done: say(f'code in the ZBIC compression of firmware 22: {", ".join(done)} decompressed')
+
+
 # ---- Survey of a new game (when no game profile matches) ----
 def survey(nsp_dir, app, fam, keys, repo, py, env):
     work = nsp_dir / f'{app:016X}_survey'; logs, ex = work / 'logs', work / 'extract'
@@ -606,7 +614,7 @@ def survey(nsp_dir, app, fam, keys, repo, py, env):
     else:
         args = [nx, keys, fam['base'], upd or '-', tmp]
     run(args + ['--manifest'] + (['--allow-damaged'] if ALLOW_DAMAGED else []) + (['--program', str(PROGRAM)] if PROGRAM else []), logs / 'extract.log')
-    swap_in(tmp, ex)
+    plain_modules(tmp / 'ExeFS'); swap_in(tmp, ex)
     require_64bit(ex / 'ExeFS', f'{nacp.name(ex / "control.nacp") or "the game"} ({app:016X})')
     PROG.stage('survey: code modules', step='reading')
     xlog = (logs / 'extract.log').read_text(encoding='utf-8', errors='replace')
@@ -889,7 +897,7 @@ def extract(nx, keys, ex, name, base, upd, cmp_dir, logs, g):   # the build IDs 
     dst, marker, log = ex / name, g.get('romfs_marker'), logs / f'extract_{name}.log'
     if (dst / 'ExeFS' / 'main').exists() and (dst / 'RomFS' / marker).exists():
         PROG.stage(f'extract {name}')
-        say(f'reusing the extracted {name}: {dst}')
+        say(f'reusing the extracted {name}: {dst}'); plain_modules(dst / 'ExeFS')   # (extracted before zbic.py)
         PROG.end('reused')
         if upd == base: merged_note(base, name, log, g)
         return dst
@@ -906,7 +914,7 @@ def extract(nx, keys, ex, name, base, upd, cmp_dir, logs, g):   # the build IDs 
         merged_note(base, name, log, g)
     else:
         run([nx, keys, base, upd or '-', tmp] + ([cmp_dir] if cmp_dir else []) + (['--allow-damaged'] if ALLOW_DAMAGED else []) + (['--program', str(PROGRAM)] if PROGRAM else []), log)
-    swap_in(tmp, dst)
+    plain_modules(tmp / 'ExeFS'); swap_in(tmp, dst)
     n, b = extracted(log) or (0, 0)
     PROG.end(f'{n:,} files, {amount(b, "B")}')
     return dst
@@ -999,7 +1007,9 @@ def rewrite(py, repo, exe_dir, out, env, logs, g):
         PROG.end(f'{", ".join(mods)}{f" and {len(nros)} NROs" if nros else ""}, reused (inputs unchanged)'); return
     tmp = out.with_name(out.name + '.partial'); rmtree(tmp); tmp.mkdir(parents=True); logs.mkdir(parents=True, exist_ok=True)
     if manifest.is_file(): shutil.copyfile(manifest, tmp / 'nro.tsv')   # refused-only manifests preserve the game's offline registration path too
-    PROG.set(step=', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''), done=0, total=len(names), unit='modules')
+    sizes = {m: src[m].stat().st_size for m in names}; part = dict.fromkeys(names, 0.0)   # counted in bytes: main alone can be nine tenths of the work, so "2 of 3 modules" would stand still for minutes
+    count = lambda: int(sum(sizes[m] * part[m] for m in names))
+    PROG.set(step=', '.join(mods) + (f' and {len(nros)} NROs' if nros else ''), done=0, total=sum(sizes.values()), unit='B')
     procs, logf, todo = {}, {}, list(names)
     notes = {}   # the last progress line of each module: the tools print them (patch_nso.py), and the stage's note follows them
     try:
@@ -1008,7 +1018,7 @@ def rewrite(py, repo, exe_dir, out, env, logs, g):
                 m = todo.pop(0); logf[m] = open(logs / f'rewrite_{m}.log', 'w')
                 procs[m] = subprocess.Popen([str(py), str(repo / 'dm/tools/patch_nso.py'), str(src[m]), str(tmp), m], env=env, stdout=logf[m], stderr=subprocess.STDOUT)
             for m in [m for m in procs if procs[m].poll() is not None]:
-                p = procs.pop(m); logf[m].close(); PROG.set(done=len(names) - len(todo) - len(procs))
+                p = procs.pop(m); logf[m].close(); part[m] = 1.0; PROG.set(done=count())
                 if p.returncode:
                     log = logs / f'rewrite_{m}.log'
                     PROG.end(ok=False)
@@ -1019,7 +1029,8 @@ def rewrite(py, repo, exe_dir, out, env, logs, g):
                 text = tail_line(logs / f'rewrite_{m}.log')
                 if text.startswith('progress:') and notes.get(m) != text:
                     notes[m] = text
-                    PROG.set(note=f'{m}: {text[len("progress:"):].strip()}')
+                    if (at := re.match(r'progress: ([\d.]+) MB of ([\d.]+) MB', text)) and float(at[2]): part[m] = min(float(at[1]) / float(at[2]), 1.0)
+                    PROG.set(done=count(), note=f'{m}: {text[len("progress:"):].strip()}')
             time.sleep(0.2)
     finally:   # an error or an interrupt stops the other rewrites
         for p in procs.values():

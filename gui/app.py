@@ -1,4 +1,5 @@
-# The nx2android desktop app: four tabs over porter.
+# The nx2kami desktop app: a side rail with five tabs over porter (its look: gui/theme.py).
+#   Library  the games in the player's folders, built for a device with its driver and settings (gui/library.py)
 #   Port   pick the game folder (porter inspect), options, Port (porter port --progress json): the stage list, the current stage's bar, the log; then open or install the result
 #   Setup  the tools a port needs (porter doctor), downloading the missing ones (porter tools --download), and the saved settings (porter.config): prod.keys, the NDK,
 #          dotnet, adb, the output folder, the firmware folder (porter port --firmware), the device
@@ -10,35 +11,21 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QStyle, QTableWidget, QTableWidgetItem,
-                               QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+                               QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QStyle, QTableWidget, QTableWidgetItem,
+                               QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from porter import config
+from gui import theme
+from gui.build_view import BuildView
+from gui.cards import rail_icon
+from gui.common import LANGUAGES, hms, log_line, path_row, size
+from gui.i18n import localize, stage, step, tr
+from gui.library import LibraryTab
 from gui.runner import Porter, call_json
 
-LANGUAGES = [('', 'English (default)'), ('ja', 'Japanese'), ('fr', 'French'), ('de', 'German'), ('it', 'Italian'), ('es', 'Spanish'), ('nl', 'Dutch'), ('pt', 'Portuguese'),
-             ('ru', 'Russian'), ('ko', 'Korean'), ('zh-Hans', 'Chinese (Simplified)'), ('zh-Hant', 'Chinese (Traditional)')]
 MOD_SEP = ' | '   # between the Mods field's paths (a path may hold ';' or ':')
-STATUS_COLOUR = {'playable': '#2e7d32', 'wip': '#ef6c00', 'boots': '#ef6c00', 'experimental': '#ef6c00', 'ios only': '#757575'}
-
-
-def hms(s):
-    s = int(s or 0); return f'{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}' if s >= 3600 else f'{s // 60}:{s % 60:02d}'
-
-
-def size(b):
-    for u, d in (('GB', 2**30), ('MB', 2**20), ('KB', 2**10)):
-        if b >= d: return f'{b / d:.1f} {u}'
-    return f'{b} B'
-
-
-def path_row(edit, pick, pick2=None, label2=None):   # a line edit with a Browse button (a second, pick2: the game folder takes a folder or one dump file)
-    w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setAlignment(Qt.AlignTop)
-    b = QPushButton('Browse…'); b.clicked.connect(pick)
-    h.addWidget(edit, 1); h.addWidget(b)
-    if pick2: b2 = QPushButton(label2); b2.clicked.connect(pick2); h.addWidget(b2)
-    return w
+STATUS_COLOUR = {'playable': theme.GREEN, 'wip': theme.AMBER, 'boots': theme.AMBER, 'experimental': theme.AMBER, 'ios only': theme.GREY}
 
 
 def with_info(field, tip):   # a field with the style's information icon after it, which shows tip on hover (the field shows it too)
@@ -52,18 +39,39 @@ def with_info(field, tip):   # a field with the style's information icon after i
 # ---------------- Port ----------------
 class FitScroll(QScrollArea):
     """A scroll area as tall as its rows: it never takes more height than they need (the log below gets the rest) and scrolls only when the window is too short for them"""
+    def rows(self):   # the rows' height at the width they have: a wrapped text's own hint is a guess
+        w = self.widget(); lay = w.layout(); return lay.totalHeightForWidth(self.viewport().width()) if lay.hasHeightForWidth() else w.sizeHint().height()
+
     def fit(self):
-        if w := self.widget(): self.setMaximumHeight(w.sizeHint().height() + 2 * self.frameWidth()); self.updateGeometry()
+        if self.widget(): self.setMaximumHeight(self.rows() + 2 * self.frameWidth()); self.updateGeometry()
 
     def sizeHint(self):
-        s, w = super().sizeHint(), self.widget()
-        return QSize(s.width(), w.sizeHint().height() + 2 * self.frameWidth()) if w else s
+        s = super().sizeHint(); return QSize(s.width(), self.rows() + 2 * self.frameWidth()) if self.widget() else s
+
+    def resizeEvent(self, e): super().resizeEvent(e); QTimer.singleShot(0, self, self.fit)   # after the rows have wrapped to the new width
+
+
+class Wrapped(QLabel):
+    """A wrapped text exactly as high as its lines at the width it has: a form's row takes Qt's own hint, of a narrower text, and leaves a gap"""
+    def __init__(self, text): super().__init__(text); self.setWordWrap(True); self.setMinimumWidth(80); self.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+
+    def hasHeightForWidth(self): return False
+
+    def settle(self):
+        if (h := super().heightForWidth(self.width())) != self.maximumHeight(): self.setFixedHeight(h)
+
+    def resizeEvent(self, e): super().resizeEvent(e); QTimer.singleShot(0, self, self.settle)   # not in the event: a layout at work drops a height set meanwhile
+
+
+def wide(box):   # a check box whose long text wraps (Qt's own does not, and would push the rows wider than the window)
+    w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(9); t = Wrapped(box.text()); t.mousePressEvent = lambda _: box.click()
+    box.setAccessibleName(box.text()); box.setText(''); h.addWidget(box, 0, Qt.AlignTop); h.addWidget(t, 1, Qt.AlignTop); return w
 
 
 def sd_warning():   # right of the Port tab's "Game data on the SD card" box
     w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4)
     i = QLabel(); i.setPixmap(QApplication.style().standardIcon(QStyle.SP_MessageBoxWarning).pixmap(16, 16))
-    t = QLabel('<b>Slow</b> to install and uninstall'); t.setTextFormat(Qt.RichText)
+    t = QLabel('<b>Slow</b> to install and uninstall'); t.setTextFormat(Qt.RichText); t.setWordWrap(True); t.setMinimumWidth(120)
     w.setToolTip('Installing writes many GB to the SD card and uninstalling deletes them again; internal storage is much faster.')
     h.addWidget(i); h.addWidget(t); w.setVisible(False)
     return w
@@ -93,7 +101,7 @@ class PortTab(QWidget):
         self.install = QCheckBox('Install on the device when done')
         self.device = QComboBox(); self.device.setMinimumWidth(260)
         refresh = QPushButton('Refresh'); refresh.clicked.connect(self.refresh_devices)
-        dev = QWidget(); dh = QHBoxLayout(dev); dh.setContentsMargins(0, 0, 0, 0); dh.addWidget(self.install); dh.addWidget(self.device, 1); dh.addWidget(refresh)
+        dev = QWidget(); dh = QHBoxLayout(dev); dh.setContentsMargins(0, 0, 0, 0); dh.addWidget(self.device, 1); dh.addWidget(refresh)
         self.replace_signer = QCheckBox('Replace an app of the same package signed with another key (uninstalls it first: its saves are deleted)')
         self.romfs_at = QLineEdit(); self.romfs_at.setPlaceholderText('as the device has it (an earlier install\'s folder, else the app\'s files folder)')   # porter install --romfs-at
         romfs_tip = ('A folder on the device that already holds this game version\'s RomFS (a dump an emulator reads, e.g. /sdcard/<dump>/romfs),\n'
@@ -140,17 +148,17 @@ class PortTab(QWidget):
                              'Auto: 8 GB for a game version the profile was not tested with, none for a tested one.\n'
                              'Raise it (16, 24 …) if the game still runs out. It uses no memory and does not change the speed.')
         f.addRow('App name', self.app_name); f.addRow('Game language', self.language)
-        f.addRow('Output folder', path_row(self.out, self.pick_out)); f.addRow('Device', dev); f.addRow('', self.replace_signer)
-        f.addRow('RomFS on the device', romfs); f.addRow('', self.romfs_push); sd_row = QWidget(); sr = QHBoxLayout(sd_row); sr.setContentsMargins(0, 0, 0, 0); sr.addWidget(self.romfs_sd); sr.addWidget(self.romfs_sd_warn); sr.addStretch(1)
+        f.addRow('Output folder', path_row(self.out, self.pick_out)); f.addRow('Device', dev); f.addRow('', wide(self.install)); f.addRow('', wide(self.replace_signer))
+        f.addRow('RomFS on the device', romfs); f.addRow('', wide(self.romfs_push)); sd_row = QWidget(); sr = QHBoxLayout(sd_row); sr.setContentsMargins(0, 0, 0, 0); sr.addWidget(wide(self.romfs_sd), 1); sr.addWidget(self.romfs_sd_warn)
         f.addRow('', sd_row)
         f.addRow('Package', self.package); f.addRow('versionCode offset', self.vercode); f.addRow('Extra address space', headroom)
         f.addRow('Vulkan driver', path_row(self.driver, self.pick_driver))
         f.addRow('System font', path_row(self.shared_font, self.pick_shared_font))
         f.addRow('Mods', path_row(self.mods, self.pick_mod_file, self.pick_mod_folder, 'Folder…')); f.addRow('Picture aspect', aspect)
-        f.addRow('', self.fps60); f.addRow('', self.touch); f.addRow('', self.no_menu_button); f.addRow('', self.mt_replay); f.addRow('', self.debug); f.addRow('', self.experimental)
+        f.addRow('', wide(self.fps60)); f.addRow('', wide(self.touch)); f.addRow('', wide(self.no_menu_button)); f.addRow('', wide(self.mt_replay)); f.addRow('', wide(self.debug)); f.addRow('', wide(self.experimental))
         scroll = FitScroll(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame); scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setMinimumHeight(120); scroll.setWidget(inner); scroll.fit()   # the options scroll only when the window is too short for them, so the tab fits a 1080p screen
-        ol = QVBoxLayout(o); ol.setContentsMargins(0, 0, 0, 0); ol.addWidget(scroll)
+        ol = QVBoxLayout(o); ol.setContentsMargins(0, 0, 0, 0); ol.addWidget(scroll); self.asks = (g, inner); self.scroll = scroll
         v.addWidget(o)
 
         bar = QHBoxLayout()
@@ -165,7 +173,8 @@ class PortTab(QWidget):
         for b in (self.open_btn, self.inst_btn): bar.addWidget(b)
         v.addLayout(bar)
 
-        self.step = QLabel(''); self.prog = QProgressBar(); self.prog.setTextVisible(True); self.prog.setRange(0, 1000); self.prog.setValue(0)
+        self.step = QLabel(''); self.prog = QProgressBar(); self.prog.setTextVisible(False); self.prog.setRange(0, 1000); self.prog.setValue(0)
+        self.overall = BuildView(self.append); v.addWidget(self.overall)   # the whole build's bar, above its stage's
         v.addWidget(self.step); v.addWidget(self.prog)
         split = QSplitter(Qt.Vertical)
         self.stages = QTreeWidget(); self.stages.setHeaderLabels(['', 'Stage', 'Result', 'Time']); self.stages.setRootIsDecorated(False)
@@ -212,8 +221,8 @@ class PortTab(QWidget):
         self.info = None; self.port_btn.setEnabled(False)
         self.asked += 1; n = self.asked   # only the last folder's answer counts: a big dump's comes after that of a folder chosen later
         if not d: return
-        if not Path(d).is_dir() and not Path(d).is_file(): self.card.setText(f'<span style="color:#c62828">Not a folder or dump file: {d}</span>'); return
-        self.card.setText('Reading the game folder…')
+        if not Path(d).is_dir() and not Path(d).is_file(): self.card.setText(f'<span style="color:{theme.RED}">{html.escape(tr("Not a folder or dump file: {path}", path=d))}</span>'); return
+        self.card.setText(tr('Reading the game folder…'))
         def got(info, code):
             if n == self.asked: self.on_inspect(info, code)
         def failed(message, code): got({'error': 'Could not inspect the game folder:\n' + message}, code)
@@ -223,21 +232,21 @@ class PortTab(QWidget):
         err = info
         self.info = info = None if info and info.get('error') else info
         if not info:
-            message = (err or {}).get('error') or 'No game found in this folder (an NSP, XCI, NSZ or XCZ with a title ID).'
-            self.card.setText('<span style="color:#c62828">' + html.escape(message).replace('\n', '<br>') + '</span>'); return
+            message = (err or {}).get('error') or tr('No game found in this folder (an NSP, XCI, NSZ or XCZ with a title ID).')
+            self.card.setText(f'<span style="color:{theme.RED}">' + html.escape(message).replace('\n', '<br>') + '</span>'); return
         a = info.get('android') or {}
         st = a.get('status', 'ios only' if info.get('profile') else 'not supported')
-        col = STATUS_COLOUR.get(st, '#c62828')
-        rows = [(f'<b>{info["name"]}</b> &nbsp; <span style="color:#757575">{info["title_id"]}</span>' if info.get('name') else f'<b>{info["title_id"]}</b>') + ' &nbsp; '
-                f'<span style="background:{col};color:white;padding:1px 6px">&nbsp;{st}&nbsp;</span>']
-        files = [f'base game' ] + [f'update {u["version"]}' for u in info['updates']] + ([f'{len(info["dlc"])} DLC'] if info['dlc'] else [])
-        rows.append('In the folder: ' + ', '.join(files) + (f' — packs <b>{info["pack"]}</b>' if info.get('pack') else ''))
-        if info.get('compressed'): rows.append(f'<span style="color:#757575">NSZ / XCZ ({len(info["compressed"])}): decompressed during the port into a temporary folder, deleted once extracted</span>')
-        if a.get('tested'): rows.append(f'Tested: {a["tested"]}')
-        if info.get('reason'): rows.append(f'<span style="color:{"#ef6c00" if info["supported"] else "#c62828"}">{info["reason"]}</span>')
+        col = STATUS_COLOUR.get(st, theme.RED)
+        rows = [(f'<b>{info["name"]}</b> &nbsp; <span style="color:{theme.MUTED}">{info["title_id"]}</span>' if info.get('name') else f'<b>{info["title_id"]}</b>') + ' &nbsp; '
+                f'<span style="background:{col};color:{theme.INK};padding:1px 6px">&nbsp;{tr(st)}&nbsp;</span>']
+        files = [tr('base game')] + [tr('update {version}', version=u['version']) for u in info['updates']] + ([f'{len(info["dlc"])} DLC'] if info['dlc'] else [])
+        rows.append(tr('In the folder: {what}', what=', '.join(files)) + (' — ' + tr('packs {what}', what=f'<b>{info["pack"]}</b>') if info.get('pack') else ''))
+        if info.get('compressed'): rows.append(f'<span style="color:{theme.MUTED}">{tr("NSZ / XCZ ({n}): decompressed during the port into a temporary folder, deleted once extracted", n=len(info["compressed"]))}</span>')
+        if a.get('tested'): rows.append(tr('Tested: {what}', what=a['tested']))
+        if info.get('reason'): rows.append(f'<span style="color:{theme.AMBER if info["supported"] else theme.RED}">{info["reason"]}</span>')
         self.card.setText('<br>'.join(rows))
-        self.app_name.setPlaceholderText(info.get('name') or 'the game\'s name')
-        self.package.setPlaceholderText(a.get('package') or 'the profile\'s package')
+        self.app_name.setPlaceholderText(info.get('name') or tr("the game's name"))
+        self.package.setPlaceholderText(a.get('package') or tr("the profile's package"))
         self.update_port_button()
 
     def update_port_button(self):   # a supported game, or any game with Experimental ticked
@@ -250,7 +259,7 @@ class PortTab(QWidget):
             self.device.clear()
             for r in rows or []:
                 if r['state'] == 'device': self.device.addItem(f'{r["serial"]}  {r["info"]}', r['serial'])
-            if not self.device.count(): self.device.addItem('no device connected', '')
+            if not self.device.count(): self.device.addItem(tr('no device connected'), '')
             i = self.device.findData(cur)
             if i >= 0: self.device.setCurrentIndex(i)
         call_json(self, ['devices', '--json'], got)
@@ -259,7 +268,7 @@ class PortTab(QWidget):
     def start(self):
         cfg = config.load()
         if not cfg.get('keys'):
-            QMessageBox.warning(self, 'prod.keys', 'Set the path of your prod.keys on the Setup tab first.'); self.win.tabs.setCurrentIndex(1); return
+            QMessageBox.warning(self, 'prod.keys', tr('Set the path of your prod.keys on the Setup tab first.')); self.win.tabs.setCurrentWidget(self.win.setup); return
         args = ['port', self.folder.text().strip(), '--progress', 'json']
         if self.app_name.text().strip(): args += ['--app-name', self.app_name.text().strip()]
         if self.language.currentData(): args += ['--language', self.language.currentData()]
@@ -297,43 +306,42 @@ class PortTab(QWidget):
         return (['--romfs-at', self.romfs_at.text().strip()] if self.romfs_at.text().strip() else []) + (['--romfs-push'] if self.romfs_push.isChecked() else [])   # empty: as the device has it (an SD install's card folder too); "app" brings the RomFS back from the card
 
     def run(self, args, keep=False):   # keep: an install of the last port, which stays the one the two buttons are for (porter install sends no result)
-        self.stages.clear(); self.items = {}; self.log.clear(); self.prog.setValue(0); self.step.setText('starting…')
+        self.stages.clear(); self.items = {}; self.log.clear(); self.prog.setValue(0); self.step.setText(tr('starting…'))
         self.result = self.result if keep else None; self.t0 = time.time(); self.cancelled = False
         for b in (self.port_btn, self.open_btn, self.inst_btn): b.setEnabled(False)
-        self.cancel_btn.setEnabled(True)
-        self.append('$ porter ' + ' '.join(f'"{a}"' if ' ' in a else a for a in args))
+        self.cancel_btn.setEnabled(True); self.lock(True)
+        self.append('$ porter ' + ' '.join(f'"{a}"' if ' ' in a else a for a in args)); self.overall.start(args)
         self.porter.start(args)
 
     def cancel(self):
         self.cancelled = True; self.porter.cancel(); self.append('[RED] cancelled')
 
     def append(self, msg):
-        red = msg.startswith('[RED] ')
-        self.log.appendHtml(f'<span style="color:{"#c62828" if red else "inherit"}">{msg.removeprefix("[RED] ").replace("&", "&amp;").replace("<", "&lt;").replace(chr(10), "<br>")}</span>')
+        self.log.appendHtml(log_line(msg))
 
     def item(self, k, name):
         it = self.items.get(k)
         if not it:
-            it = QTreeWidgetItem(['…', name, '', '']); self.stages.addTopLevelItem(it); self.items[k] = it
+            it = QTreeWidgetItem(['…', stage(name), '', '']); self.stages.addTopLevelItem(it); self.items[k] = it
         return it
 
     def on_event(self, ev):
-        e = ev.get('ev')
+        e = ev.get('ev'); self.overall.on_event(ev)
         if e == 'stage':
             self.cur = ev; it = self.item(ev['k'], ev['name']); it.setText(0, '▶'); it.setData(0, Qt.UserRole, time.time())
-            self.step.setText(f'[{ev["k"]}/{ev["n"]}] {ev["name"]}' + (f' · {ev["step"]}' if ev.get('step') else '')); self.prog.setRange(0, 0)
+            self.step.setText(f'[{ev["k"]}/{ev["n"]}] {stage(ev["name"])}' + (f' · {ev["step"]}' if ev.get('step') else '')); self.prog.setRange(0, 0)
         elif e == 'step':
-            self.step.setText(f'{ev["name"]} · {ev["step"]}'); self.prog.setRange(0, 0)
+            self.step.setText(' · '.join(filter(None, (stage(ev['name']), step(ev['step']))))); self.prog.setRange(0, 0)
         elif e == 'progress':
             done, total = ev.get('done'), ev.get('total')
             count = '' if done is None else (f'{size(done)} / {size(total)}' if ev.get('unit') == 'B' and total else f'{done:,}' + (f' / {total:,}' if total else '') + (f' {ev["unit"]}' if ev.get('unit') else ''))
-            self.step.setText(f'{ev["name"]}' + (f' · {ev["step"]}' if ev.get('step') else '') + (f' · {count}' if count else '') + (f' · {ev["note"]}' if ev.get('note') else '')
+            self.step.setText(stage(ev['name']) + (f' · {t}' if (t := step(ev.get('step') or '')) else '') + (f' · {count}' if count else '') + (f' · {ev["note"]}' if ev.get('note') else '')
                               + (f' · ETA {hms(ev["eta"])}' if ev.get('eta') else ''))
             if ev.get('frac') is not None: self.prog.setRange(0, 1000); self.prog.setValue(int(ev['frac'] * 1000))
             else: self.prog.setRange(0, 0)
         elif e == 'stage_end':
             it = self.item(ev['k'], ev['name']); ok = ev.get('ok', True)
-            it.setText(0, '✓' if ok else '✗'); it.setForeground(0, QColor('#2e7d32' if ok else '#c62828'))
+            it.setText(0, '✓' if ok else '✗'); it.setForeground(0, QColor(theme.GREEN if ok else theme.RED))
             it.setText(2, ev.get('summary', '')); it.setText(3, hms(ev.get('elapsed')))
             self.prog.setRange(0, 1000); self.prog.setValue(1000 if ok else 0)
         elif e == 'say':
@@ -347,15 +355,18 @@ class PortTab(QWidget):
             t = it.data(0, Qt.UserRole)
             if it.text(0) == '▶' and t: it.setText(3, hms(time.time() - t))
 
+    def lock(self, on):   # what a run was started with stays as it is until it ends
+        for w in self.asks: w.setEnabled(not on)
+
     def on_finished(self, code):
-        self.cancel_btn.setEnabled(False)
+        self.cancel_btn.setEnabled(False); self.lock(False); self.overall.stop()
         self.update_port_button()
         if self.result: self.open_btn.setEnabled(True); self.inst_btn.setEnabled(True)   # after a failed install too: to try it again
         took = hms(time.time() - self.t0)
         if code == 0:
-            self.step.setText(f'done in {took}'); self.prog.setRange(0, 1000); self.prog.setValue(1000)
+            self.step.setText(tr('done in {time}', time=took)); self.prog.setRange(0, 1000); self.prog.setValue(1000)
         else:
-            self.step.setText('cancelled' if self.cancelled or code == 130 else f'failed after {took} (the log says why)')
+            self.step.setText(tr('cancelled') if self.cancelled or code == 130 else tr('failed after {time} (the log says why)', time=took))
             self.prog.setRange(0, 1000); self.prog.setValue(0)
 
     def open_out(self):
@@ -365,7 +376,7 @@ class PortTab(QWidget):
 # ---------------- Setup ----------------
 class SetupTab(QWidget):
     FIELDS = [('keys', 'prod.keys', 'file'), ('ndk', 'Android NDK folder', 'dir'), ('dotnet', 'dotnet', 'file'), ('adb', 'adb', 'file'),
-              ('out', 'Default output folder', 'dir'), ('firmware', 'Firmware folder', 'dir'), ('device', 'Device (adb serial)', 'text')]
+              ('out', 'Default output folder', 'dir'), ('firmware', 'Firmware folder or .zip', 'dir'), ('device', 'Device (adb serial)', 'text')]
 
     def __init__(self, win):
         super().__init__()
@@ -377,11 +388,11 @@ class SetupTab(QWidget):
         hh = self.table.horizontalHeader(); hh.setSectionResizeMode(0, QHeaderView.ResizeToContents); hh.setSectionResizeMode(1, QHeaderView.ResizeToContents); hh.setSectionResizeMode(2, QHeaderView.Stretch)
         gl.addWidget(self.table)
         note = QLabel('A port needs the <b>Android NDK r27c</b>, the <b>.NET SDK 10</b> and, to install from here, Android <b>platform-tools</b>. '
-                      '<b>Download missing tools</b> fetches them from Google and Microsoft (about 1 GB) into your nx2android folder; or install them yourself and set their paths below. '
+                      '<b>Download missing tools</b> fetches them from Google and Microsoft (about 1 GB) into your nx2kami folder; or install them yourself and set their paths below. '
                       'Your <b>prod.keys</b> must come from your own Switch. Keys and game files never leave your computer except to your own device.')
         note.setWordWrap(True); note.setTextFormat(Qt.RichText); gl.addWidget(note)
         dl = QHBoxLayout(); self.dl_btn = QPushButton('Download missing tools'); self.dl_btn.clicked.connect(self.download)
-        self.dl_step = QLabel(''); self.dl_prog = QProgressBar(); self.dl_prog.setRange(0, 1000); self.dl_prog.setVisible(False)
+        self.dl_step = QLabel(''); self.dl_prog = QProgressBar(); self.dl_prog.setTextVisible(False); self.dl_prog.setRange(0, 1000); self.dl_prog.setVisible(False)
         dl.addWidget(self.dl_btn); dl.addWidget(self.dl_step, 1); dl.addWidget(self.dl_prog, 1); gl.addLayout(dl)
         self.fetch = Porter(self); self.fetch.event.connect(self.on_fetch); self.fetch.finished.connect(self.fetched)
         v.addWidget(g)
@@ -389,7 +400,7 @@ class SetupTab(QWidget):
         for key, label, kind in self.FIELDS:
             e = QLineEdit(); self.edits[key] = e
             e.setPlaceholderText({'ndk': 'found automatically', 'dotnet': 'found automatically', 'adb': 'found automatically', 'out': 'the game folder', 'firmware': "your console's system .nca files, for games that read system data", 'device': 'the only connected device'}.get(key, ''))
-            f.addRow(label, e if kind == 'text' else path_row(e, lambda _=False, k=key, kd=kind: self.pick(k, kd)))
+            f.addRow(label, e if kind == 'text' else path_row(e, lambda _=False, k=key, kd=kind: self.pick(k, kd), *((lambda _=False: self.pick('firmware', 'file'), 'ZIP…') if key == 'firmware' else ())))
         row = QHBoxLayout(); save = QPushButton('Save and check'); save.clicked.connect(self.save); row.addStretch(1); row.addWidget(save)
         f.addRow('', row)
         v.addWidget(s); v.addStretch(1)
@@ -397,16 +408,16 @@ class SetupTab(QWidget):
 
     # ---- downloading the missing tools ----
     def download(self):
-        self.dl_btn.setEnabled(False); self.dl_step.setText('reading the download lists…')
+        self.dl_btn.setEnabled(False); self.dl_step.setText(tr('reading the download lists…'))
         call_json(self, ['tools', '--json'], self.confirm_download)
 
     def confirm_download(self, items, code):
         self.dl_btn.setEnabled(True); self.dl_step.setText('')
-        if items is None: QMessageBox.warning(self, 'Download', 'Could not read the download lists from Google and Microsoft. Check the internet connection and try again.'); return
-        if not items: QMessageBox.information(self, 'Download', 'Nothing to download: every tool is there.'); return
-        rows = ''.join(f'<li><b>{it["name"]}</b> {it["version"]}, {size(it["size"])}, from {it["url"].split("/")[2]} (<a href="{it["license"]}">license</a>)</li>' for it in items)
-        box = QMessageBox(QMessageBox.Question, 'Download missing tools', f'<p>Download and unpack into your nx2android folder:</p><ul>{rows}</ul>'
-                          '<p>They come from their makers under their own licenses: downloading them means you accept those.</p>', QMessageBox.Yes | QMessageBox.No, self)
+        if items is None: QMessageBox.warning(self, tr('Download'), tr('Could not read the download lists from Google and Microsoft. Check the internet connection and try again.')); return
+        if not items: QMessageBox.information(self, tr('Download'), tr('Nothing to download: every tool is there.')); return
+        rows = ''.join(f'<li><b>{it["name"]}</b> {it["version"]}, {size(it["size"])}, {it["url"].split("/")[2]} (<a href="{it["license"]}">{tr("license")}</a>)</li>' for it in items)
+        box = QMessageBox(QMessageBox.Question, tr('Download missing tools'), f'<p>{tr("Download and unpack into your nx2kami folder:")}</p><ul>{rows}</ul>'
+                          f'<p>{tr("They come from their makers under their own licenses: downloading them means you accept those.")}</p>', QMessageBox.Yes | QMessageBox.No, self)
         box.setTextFormat(Qt.RichText)
         if box.exec() != QMessageBox.Yes: return
         self.dl_btn.setEnabled(False); self.dl_prog.setVisible(True); self.dl_prog.setRange(0, 0); self.dl_errors = []
@@ -424,8 +435,8 @@ class SetupTab(QWidget):
 
     def fetched(self, code):
         self.dl_btn.setEnabled(True); self.dl_prog.setVisible(False)
-        self.dl_step.setText('the tools are ready' if code == 0 else 'the download failed')
-        if code: QMessageBox.warning(self, 'Download', '\n'.join(self.dl_errors) or 'The download failed.')
+        self.dl_step.setText(tr('the tools are ready') if code == 0 else tr('the download failed'))
+        if code: QMessageBox.warning(self, tr('Download'), '\n'.join(self.dl_errors) or tr('the download failed'))
         self.load()
 
     def pick(self, key, kind):
@@ -449,11 +460,11 @@ class SetupTab(QWidget):
             for r in rows or []:
                 i = self.table.rowCount(); self.table.insertRow(i)
                 mark = QTableWidgetItem('✓' if r['ok'] else ('✗' if r['required'] else '–'))
-                mark.setForeground(QColor('#2e7d32' if r['ok'] else '#c62828' if r['required'] else '#ef6c00'))
-                self.table.setItem(i, 0, mark); self.table.setItem(i, 1, QTableWidgetItem(r['name']))
-                self.table.setItem(i, 2, QTableWidgetItem(r['detail'] + (f'  →  {r["fix"]}' if r['fix'] and not r['ok'] else '')))
+                mark.setForeground(QColor(theme.GREEN if r['ok'] else theme.RED if r['required'] else theme.AMBER))
+                self.table.setItem(i, 0, mark); self.table.setItem(i, 1, QTableWidgetItem(tr(r['name'])))
+                self.table.setItem(i, 2, QTableWidgetItem(tr(r['detail']) + (f'  →  {r["fix"]}' if r['fix'] and not r['ok'] else '')))
             self.table.resizeRowsToContents()
-            self.win.set_ready(bool(rows) and all(r['ok'] or not r['required'] for r in rows))
+            self.win.set_ready(rows)
         call_json(self, ['doctor', '--json'], got)
 
 
@@ -474,7 +485,7 @@ class GamesTab(QWidget):
         rows = sorted(rows or [], key=lambda r: r['name'].lower())
         self.table.setSortingEnabled(False); self.table.setRowCount(len(rows))
         for i, r in enumerate(rows):
-            st = QTableWidgetItem(r['status']); st.setForeground(QColor(STATUS_COLOUR.get(r['status'], '#000')))
+            st = QTableWidgetItem(tr(r['status'])); st.setForeground(QColor(STATUS_COLOUR.get(r['status'], theme.TEXT)))
             for j, it in enumerate((st, QTableWidgetItem(r['name']), QTableWidgetItem(r['id']), QTableWidgetItem(r['tested']))): self.table.setItem(i, j, it)
         self.table.setSortingEnabled(True)
 
@@ -518,79 +529,86 @@ class SavesTab(QWidget):
         def got(rows, code):
             cur = self.pkg(); self.app.blockSignals(True); self.app.clear()
             for pk in rows if isinstance(rows, list) else []: self.app.addItem(pk, pk)
-            if not self.app.count(): self.app.addItem('no ported game on the device', '')
+            if not self.app.count(): self.app.addItem(tr('no ported game on the device'), '')
             i = self.app.findData(cur); self.app.setCurrentIndex(max(i, 0)); self.app.blockSignals(False)
             self.set_busy(None); self.refresh()
-            if not isinstance(rows, list): self.status.setText(f'[RED] {(rows or {}).get("error", "porter saves apps failed")}')
-        self.set_busy('looking for the device…'); call_json(self, ['saves', 'apps', '--json'], got)
+            if not isinstance(rows, list): self.fail((rows or {}).get('error', 'porter saves apps failed'))
+        self.set_busy(tr('looking for the device…')); call_json(self, ['saves', 'apps', '--json'], got)
 
     def refresh(self, show=True):
         self.table.setRowCount(0)
         if not self.pkg(): return
         def got(rows, code):
             self.set_busy(None)
-            if not isinstance(rows, list): self.status.setText(f'[RED] {(rows or {}).get("error", "porter saves list failed")}'); return
+            if not isinstance(rows, list): self.fail((rows or {}).get('error', 'porter saves list failed')); return
             self.table.setRowCount(len(rows))
             for i, r in enumerate(rows):
-                cells = (r['name'] + ('  (+ device save)' if r['device'] else ''), time.strftime('%Y-%m-%d %H:%M', time.localtime(r['time'])), str(r['files']), size(r['bytes']))
+                cells = (r['name'] + ('  ' + tr('(+ device save)') if r['device'] else ''), time.strftime('%Y-%m-%d %H:%M', time.localtime(r['time'])), str(r['files']), size(r['bytes']))
                 for j, c in enumerate(cells):
                     it = QTableWidgetItem(c); it.setData(Qt.UserRole, r['name']); self.table.setItem(i, j, it)
-            if not rows: self.status.setText('No save folders on the device yet: export one (here, or from the game\'s pause menu).')
-        self.set_busy('reading the save folders…', show); call_json(self, ['saves', 'list', '--package', self.pkg(), '--json'], got)
+            if not rows: self.status.setText(tr("No save folders on the device yet: export one (here, or from the game's pause menu)."))
+        self.set_busy(tr('reading the save folders…'), show); call_json(self, ['saves', 'list', '--package', self.pkg(), '--json'], got)
 
-    def done(self, what):
+    def fail(self, why): self.status.setText(log_line(f'[RED] {tr("It failed: {why}", why=why)}'))
+
+    def done(self):
         def got(res, code):
             self.set_busy(None)
-            if code or not isinstance(res, dict) or res.get('error'): self.status.setText(f'[RED] {what} failed: {(res or {}).get("error", "see porter saves for the reason")}')
-            elif 'folder' in res: self.status.setText(f'Exported to {res["folder"]}'); QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(res['folder']).parent)))
-            else: self.status.setText(f'Imported {res.get("name")}' + (f'; the save it replaced is {res["backup"]} on the device' if res.get('backup') else '') + '. Open the game on the device.')
+            if code or not isinstance(res, dict) or res.get('error'): self.fail((res or {}).get('error', 'see porter saves for the reason'))
+            elif 'folder' in res: self.status.setText(tr('Exported to {folder}', folder=res['folder'])); QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(res['folder']).parent)))
+            else: self.status.setText(tr('Imported {name}. Open the game on the device.', name=res.get('name')) + (' ' + tr('The save it replaced is {backup} on the device.', backup=res['backup']) if res.get('backup') else ''))
             if not code: self.refresh(show=False)
         return got
 
     def export_new(self):
-        d = QFileDialog.getExistingDirectory(self, 'Folder to put the save in')
+        d = QFileDialog.getExistingDirectory(self, tr('Folder to put the save in'))
         if not d: return
-        self.set_busy(f'exporting {self.pkg()}\'s save (the app is started on the device to copy it out)…')
-        call_json(self, ['saves', 'export', d, '--package', self.pkg(), '--json'], self.done('the export'))
+        self.set_busy(tr("exporting {package}'s save (the app is started on the device to copy it out)…", package=self.pkg()))
+        call_json(self, ['saves', 'export', d, '--package', self.pkg(), '--json'], self.done())
 
     def export_chosen(self):
         it = self.table.item(self.table.currentRow(), 0) if self.table.currentRow() >= 0 else None
-        if not it: self.status.setText('Choose a save folder in the list first.'); return
-        d = QFileDialog.getExistingDirectory(self, 'Folder to put the save in')
+        if not it: self.status.setText(tr('Choose a save folder in the list first.')); return
+        d = QFileDialog.getExistingDirectory(self, tr('Folder to put the save in'))
         if not d: return
-        self.set_busy(f'copying {it.data(Qt.UserRole)}…')
-        call_json(self, ['saves', 'export', d, '--name', it.data(Qt.UserRole), '--package', self.pkg(), '--json'], self.done('the copy'))
+        self.set_busy(tr('copying {name}…', name=it.data(Qt.UserRole)))
+        call_json(self, ['saves', 'export', d, '--name', it.data(Qt.UserRole), '--package', self.pkg(), '--json'], self.done())
 
     def import_(self, zipped):
-        src = QFileDialog.getOpenFileName(self, 'The save as a .zip', '', 'Zip archives (*.zip)')[0] if zipped else QFileDialog.getExistingDirectory(self, 'The save folder (its files at the top)')
+        src = QFileDialog.getOpenFileName(self, tr('The save as a .zip'), '', 'Zip archives (*.zip)')[0] if zipped else QFileDialog.getExistingDirectory(self, tr('The save folder (its files at the top)'))
         if not src: return
-        if QMessageBox.question(self, 'Import the save', f'{Path(src).name} becomes {self.pkg()}\'s save on the device. The app is stopped; the save it replaces is exported '
-                                'on the device first (a folder ending -before-import). Go on?') != QMessageBox.Yes: return
-        self.set_busy(f'importing {Path(src).name}…')
-        call_json(self, ['saves', 'import', src, '--package', self.pkg(), '--json'], self.done('the import'))
+        if QMessageBox.question(self, tr('Import the save'), tr("{name} becomes {package}'s save on the device. The app is stopped; the save it replaces is exported on the device first (a folder ending -before-import). Go on?",
+                                name=Path(src).name, package=self.pkg())) != QMessageBox.Yes: return
+        self.set_busy(tr('importing {name}…', name=Path(src).name))
+        call_json(self, ['saves', 'import', src, '--package', self.pkg(), '--json'], self.done())
 
 
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('nx2android'); self.resize(997, 820)
-        self.tabs = QTabWidget()
-        self.port = PortTab(self); self.setup = SetupTab(self); self.games = GamesTab(); self.saves = SavesTab()
-        self.tabs.addTab(self.port, 'Port'); self.tabs.addTab(self.setup, 'Setup'); self.tabs.addTab(self.games, 'Games'); self.tabs.addTab(self.saves, 'Saves')
-        self.setCentralWidget(self.tabs)
-        self.first = True
+        self.setWindowTitle('nx2kami'); self.setMinimumSize(1080, 620); room = self.screen().availableGeometry(); self.resize(min(1280, room.width()), min(860, room.height() - 40))
+        self.tabs = QStackedWidget(); self.rail = QFrame(); self.rail.setObjectName('rail'); self.rail.setFixedWidth(92); side = QVBoxLayout(self.rail); side.setContentsMargins(0, 10, 0, 10); side.setSpacing(2); self.picks = QButtonGroup(self)
+        self.library = LibraryTab(self); self.port = PortTab(self); self.setup = SetupTab(self); self.games = GamesTab(); self.saves = SavesTab()
+        for i, (tab, name, kind) in enumerate(((self.library, 'Library', 'library'), (self.port, 'Port', 'port'), (self.games, 'Games', 'games'), (self.saves, 'Saves', 'saves'), (self.setup, 'Setup', 'setup'))):
+            self.tabs.addWidget(tab); b = QToolButton(); b.setText(tr(name)); b.setIcon(rail_icon(kind)); b.setIconSize(QSize(24, 24)); b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); b.setCheckable(True); b.setFocusPolicy(Qt.TabFocus)
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); b.clicked.connect(lambda _=False, n=i: self.tabs.setCurrentIndex(n)); self.picks.addButton(b, i)
+            if kind == 'setup': side.addStretch(1)
+            side.addWidget(b)
+        self.tabs.currentChanged.connect(lambda i: self.picks.button(i).setChecked(True)); self.picks.button(0).setChecked(True)
+        for tab in (self.port, self.setup, self.games, self.saves): localize(tab)
+        for head in self.tabs.findChildren(QHeaderView): head.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)   # over the column's text
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(0); h.addWidget(self.rail); h.addWidget(self.tabs, 1); self.setCentralWidget(w)
 
-    def set_ready(self, ok):   # the first check: a missing requirement opens the Setup tab
-        if self.first and not ok: self.tabs.setCurrentWidget(self.setup)
-        self.first = False
+    def set_ready(self, rows):   # Setup's check of the tools: the library, where the app opens, says what is missing
+        self.library.set_missing([r['name'] for r in rows or [] if r['required'] and not r['ok']])
 
     def closeEvent(self, ev):   # a running port, install or download ends with the window: Qt would end porter alone, not the dotnet, clang and adb it started
-        for p in (self.port.porter, self.setup.fetch): p.stop()
+        for p in (self.library.porter, self.port.porter, self.setup.fetch): p.stop()
         super().closeEvent(ev)
 
 
 def main(argv):
-    app = QApplication(argv); app.setApplicationName('nx2android'); app.setStyle('Fusion')
+    app = QApplication(argv); app.setApplicationName('nx2kami'); theme.apply(app)
     app.setWindowIcon(QIcon(str(Path(__file__).parent / 'icon.png')))   # docs/images/icon.svg, rendered by devtools/make_app_icon.py
-    w = Window(); w.show()
+    w = Window(); theme.title_bar(w); w.show()
     return app.exec()

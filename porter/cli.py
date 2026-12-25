@@ -16,6 +16,7 @@ def _parser():
     po.add_argument('-o', '--out', help='folder for the APK and the data pack (default: the game folder)')
     po.add_argument('-p', '--version', default='', help='version to pack, v<N> (default: the newest in the folder)')
     po.add_argument('-l', '--language', default='', help='game language, a code, a name or system (default: English)')
+    po.add_argument('--any-language', action='store_true', help='a --language the game does not have: go on with English, or the game\'s first language, instead of stopping')
     po.add_argument('--app-name', default='', help='the app\'s name on the device (default: the game\'s name)')
     po.add_argument('--icon', default=None, metavar='FILE', help='a picture (PNG, JPEG) as the app\'s icon instead of the game\'s own, e.g. for one game of a collection whose games '
                     'all carry the collection\'s icon; one that is not square is cut to its middle, and the launcher shows it to the edge of its shape (default: the game\'s icon)')
@@ -57,8 +58,8 @@ def _parser():
     po.add_argument('--pipelines', default=None, metavar='FILE',
                     help='a starter list of pipelines to build before they are met (vk_pipelines.seed.bin in the data pack): the distinct records of other runs, '
                          'made by devtools/pipeline_seed.py from devices\' vk_pipelines.bin; the app\'s own record still grows as it plays')
-    po.add_argument('--firmware', default=None, metavar='DIR',
-                    help="a folder of your console's system content files (.nca: its firmware dump, NAND SYSTEM Contents/registered) for a game that reads system data "
+    po.add_argument('--firmware', default=None, metavar='DIR|ZIP',
+                    help="a folder, or a .zip, of your console's system content files (.nca: its firmware dump, NAND SYSTEM Contents/registered) for a game that reads system data "
                          "(android.tsv sysdata: Mario Kart 8 Deluxe's Mii heads come from MiiModel); never shipped with the tool (default: the configured one)")
     po.add_argument('--vercode-offset', type=int, default=None, metavar='N',
                     help='add N (0-65535) to the APK\'s versionCode, so a rebuild of the same game version installs over a build with a higher one and keeps its saves '
@@ -70,6 +71,8 @@ def _parser():
                     help='GB (0-48) of extra guest address space (the alias region) for a game with virtual address memory, for a game whose log shows '
                          '"AllocateAddressRegion refused (0x1803)" before it crashes; it uses no memory (default: 8 for a game version the profile was not '
                          'brought up on, none for one it was)')
+    po.add_argument('--setting', dest='settings', action='append', default=[], metavar='NAME=VALUE',
+                    help="a pause-menu setting's value at the first launch, once per setting, over the profile's: docked=0, display=1 (settings.txt; the app keeps the player's own changes)")
     _romfs_at(po, 'with --install: ')
     po.add_argument('--jobs', type=int, default=os.cpu_count() or 8)
     po.add_argument('--progress', default='auto', choices=('auto', 'bar', 'lines', 'json', 'off'), help='json: one JSON event per line, for the GUI')
@@ -78,7 +81,7 @@ def _parser():
     _romfs_at(ins)
     dv = sub.add_parser('devices', help='the devices adb sees'); dv.add_argument('--json', action='store_true')
     t = sub.add_parser('tools', help='list, or download, the missing tools (Android NDK, .NET SDK, platform-tools) from Google and Microsoft')
-    t.add_argument('--download', action='store_true', help='download and unpack them into the nx2android folder (you accept their licenses)')
+    t.add_argument('--download', action='store_true', help='download and unpack them into the nx2kami folder (you accept their licenses)')
     t.add_argument('--only', default='', help='these instead of the missing ones: ndk, dotnet, adb (comma-separated)'); t.add_argument('--json', action='store_true')
     t.add_argument('--progress', default='auto', choices=('auto', 'bar', 'lines', 'json', 'off'))
     c = sub.add_parser('config', help='show or change the saved settings'); c.add_argument('key', nargs='?'); c.add_argument('value', nargs='?')
@@ -103,7 +106,28 @@ def _parser():
     hs = sub.add_parser('host', help="a port on the device brought to this version's host, without the game files: its libdmhost.so is built again from the profile (the saves and the game's data stay)")
     hs.add_argument('--package', default='', help='the app (default: the only ported game installed)')
     hs.add_argument('--device', default='', help='adb serial (default: the configured device, else the only one)')
+    hs.add_argument('--debug', action='store_true', help='a development host in a release app too, for looking into a drawing error: it takes DM_CTL (env.txt); without this option the next update brings the app\'s own kind back')
     hs.add_argument('--jobs', type=int, default=os.cpu_count() or 8); hs.add_argument('--json', action='store_true')
+    lb = sub.add_parser('library', help='the games in your game folders (porter config games), with their updates and DLC, and whether each can be built')
+    tg = sub.add_parser('targets', help='the devices the library builds for'); tg.add_argument('--connected', action='store_true', help='the connected device instead')
+    fw = sub.add_parser('firmware', help='how many system content files (.nca) a firmware folder or .zip holds'); fw.add_argument('path', nargs='?', help='default: the configured one'); fw.add_argument('--json', action='store_true', help='one JSON object')
+    td = sub.add_parser('tidy', help='delete the temporary files that a stopped build of a game on a network drive left on this computer'); td.add_argument('--json', action='store_true', help='one JSON object')
+    pl = sub.add_parser('plan', help="what a library build of a game would use: the driver and why, the device's settings, the mods in the game's folder")
+    bd = sub.add_parser('build', help="build a game of the library for a device: porter port with the plan's driver and settings, updates and DLC from any subfolder; a game without a profile is tried")
+    vd = sub.add_parser('verdict', help='say how the last build of a game runs; a game without a profile keeps the one it was built with'); rp = sub.add_parser('report', help="a .zip of a game's build logs and profile, without keys or game files")
+    nf = sub.add_parser('info', help="a library game's description, makers and pictures from IGDB (porter config igdb_id, igdb_secret) and ScreenScraper (ss_dev, ss_dev_password); only its name is sent")
+    for x in (pl, bd, vd, rp, nf): x.add_argument('title_id', help="the game's title ID (porter library)")
+    for x in (lb, pl, bd, vd, rp, nf):
+        x.add_argument('--games', action='append', default=[], metavar='FOLDER', help='look here instead of the configured game folders, once per folder'); x.add_argument('-k', '--keys', help='prod.keys (default: the configured one)')
+    for x in (tg, pl, bd, rp): x.add_argument('--device', default='', help='adb serial (default: the configured device, else the only one)')
+    for x in (lb, tg, pl, vd, rp, nf): x.add_argument('--json', action='store_true')
+    for x in (pl, bd): x.add_argument('--for', dest='target', default='', metavar='DEVICE', help='an id of porter targets, connected, or a GPU such as "Adreno 730" (default: porter config target)')
+    vd.add_argument('verdict', choices=('works', 'issues', 'fails'))
+    rp.add_argument('--out', default='.', help='the folder to put it in (default: here)')
+    bd.add_argument('--driver', default='', help="a driver instead of the plan's: system, or a build's id"); bd.add_argument('--mod', dest='mods', action='append', default=[], metavar='PATH', help='a mod to build in, once per mod (porter plan lists them)')
+    bd.add_argument('-l', '--language', default='', help='game language (default: the configured one, else English)'); bd.add_argument('--mode', default='', choices=('', 'docked', 'handheld'), help="the operation mode at the first launch instead of the plan's")
+    bd.add_argument('--install', action='store_true', help='install on the connected device afterwards'); bd.add_argument('--launch', action='store_true', help='with --install: start the game there'); bd.add_argument('--replace-signer', action='store_true', help='uninstall an app of the same package signed with another key first (deletes its saves)')
+    bd.add_argument('--jobs', type=int, default=os.cpu_count() or 8); bd.add_argument('--progress', default='auto', choices=('auto', 'bar', 'lines', 'json', 'off'))
     return ap
 
 
@@ -240,9 +264,9 @@ def cmd_tools(a):
 def cmd_config(a):
     from porter import config
     if a.key is None:
-        for k, v in config.load().items(): print(f'{k:9} {v or "-":40}  {config.KEYS[k]}')
+        for k, v in config.load().items(): print(f'{k:15} {("(set)" if v and k in config.SECRET else v) or "-":40}  {config.KEYS[k]}')
         print(f'({config.path()})'); return 0
-    if a.value is None: print(config.load().get(a.key, '')); return 0
+    if a.value is None: v = config.load().get(a.key, ''); print('(set)' if v and a.key in config.SECRET else v); return 0
     try: config.set_value(a.key, a.value)
     except KeyError as e: print(e.args[0], file=sys.stderr); return 1
     return 0
@@ -286,7 +310,7 @@ def cmd_driver(a):   # porter driver and porter host: the installed APK rebuilt 
             lock = adb.hold(paths.user_dir())   # they reinstall the APK: not while porter install runs on the device
             try:
                 out = driver.swap(adb, saves.pick_app(adb, a.package), None if a.system else a.library) if a.cmd == 'driver' else \
-                      host.update(adb, saves.pick_app(adb, a.package), a.jobs)
+                      host.update(adb, saves.pick_app(adb, a.package), a.jobs, True if a.debug else None)
             finally:
                 if lock: lock.close()
     except (BuildError, AdbError) as e:   # AdbError: the device went away on the way (a pulled cable, adb killed)
@@ -297,7 +321,105 @@ def cmd_driver(a):   # porter driver and porter host: the installed APK rebuilt 
     return 0
 
 
+def _library(a):   # (the game folders, prod.keys) of a library command
+    from porter import config
+    c = config.load(); return a.games or config.game_roots(c), a.keys or c.get('keys') or None
+
+
+def _quiet(a, fn, show):   # a library command's work with its log on stderr when --json is given, then its result; an error as {"error": …}
+    import contextlib
+    from porter.adb import AdbError
+    from porter.upstream import BuildError
+    try:
+        with contextlib.redirect_stdout(sys.stderr if a.json else sys.stdout): out = fn()
+    except (BuildError, AdbError, OSError) as e:
+        if a.json: _print_json({'error': str(e)})
+        else: print(e, file=sys.stderr)
+        return 1
+    if a.json: _print_json(out)
+    else: show(out)
+    return 0
+
+
+def cmd_library(a):
+    from porter import autoport, library
+    roots, keys = _library(a)
+    def go():
+        games, unknown = library.scan_all(roots, keys)
+        return dict(roots=[dict(path=str(r), found=Path(r).expanduser().is_dir()) for r in roots], games=[autoport.row(g, keys) for g in games], unknown=[str(p) for p in unknown])
+    def show(o):
+        for r in o['games']:
+            print(f'{r["title_id"]}  {r["status"]:8} {r["name"]}  ({len(r["updates"])} updates, {len(r["dlc"])} DLC)' + (f'\n{"":18}{r["reason"]}' if r['reason'] else ''))
+            for n in r['notes']: print(f'{"":18}{n}')
+        for r in o['roots']:
+            if not r['found']: print(f'not a folder: {r["path"]}')
+        for p in o['unknown']: print(f'no title ID to read: {p}')
+        if not roots: print('no game folders: porter config games <folder>')
+    return _quiet(a, go, show)
+
+
+def cmd_info(a):
+    from porter import autoport, gameinfo, library
+    roots, keys = _library(a)
+    def go():
+        g = library.by_id(roots, a.title_id, keys); r = autoport.row(g, keys); wrong = gameinfo.fetch(g.tid, r['name'], box=not r['cover']); return dict(autoport.row(g, keys), warning=wrong)
+    return _quiet(a, go, lambda r: print(f'{r["name"]}: ' + (f'from {", ".join(r["info"]["sources"])}' if r['info'] else 'not known') + (f' ({r["warning"]})' if r['warning'] else '')))
+
+
+def cmd_tidy(a):
+    from porter import library
+    return _quiet(a, lambda: dict(freed=library.tidy()), lambda o: print(f'{o["freed"] / 2**30:.1f} GB freed'))
+
+
+def cmd_firmware(a):
+    from porter import config, firmware
+    from porter.upstream import BuildError
+    def go():
+        if not (p := a.path or config.load()['firmware']): raise BuildError('no firmware set: porter config firmware <folder or .zip>')
+        return dict(path=str(p), files=firmware.count(Path(p).expanduser()))
+    return _quiet(a, go, lambda o: print(f'{o["files"]} .nca files in {o["path"]}'))
+
+
+def cmd_targets(a):
+    from porter import autoport, devices
+    return _quiet(a, lambda: [d.as_dict() for d in ([autoport.connected(a.device)] if a.connected else devices.DEVICES)],
+                  lambda o: [print(f'{d["id"] or "-":15} {d["name"]:34} {d["gpu"]}') for d in o])
+
+
+def cmd_plan(a):
+    from porter import autoport, config, library
+    def show(o):
+        print(f'{o["title_id"]} for {o["device"]["name"]} ({o["device"]["gpu"]})\n  driver: {o["driver"]["name"] or "the device\'s own"} ({o["driver"]["why"]})' + (f'\n  tested here with: {o["driver"]["tested"]}' if o['driver']['tested'] else '') + (f'\n  {o["driver"]["note"]}' if o['driver']['note'] else ''))
+        for k, v in o['settings'].items(): print(f'  setting {k}={v}')
+        for m in o['mods']: print(f'  mod {m["spec"]}' + (f'\n    {m["problem"]}' if m['problem'] else ''))
+    return _quiet(a, lambda: autoport.plan(library.by_id(_library(a)[0], a.title_id, _library(a)[1]), autoport.target(a.target or config.load().get('target', ''), a.device), _library(a)[1]), show)
+
+
+def cmd_build(a):
+    from porter import autoport, config, library, pipeline
+    def go():
+        roots, keys = _library(a)
+        pipeline.emit_result(autoport.build(library.by_id(roots, a.title_id, keys), autoport.target(a.target or config.load().get('target', ''), a.device), driver=a.driver, mods=a.mods,
+                                            language=a.language, mode=a.mode, install=a.install, serial=a.device, replace_signer=a.replace_signer, jobs=a.jobs, keys=a.keys, launch=a.launch))
+    return _with_progress(a.progress, go)
+
+
+def cmd_verdict(a):
+    from porter import autoport, library, mygames
+    def go(): g = library.by_id(_library(a)[0], a.title_id, _library(a)[1]); mygames.verdict(g, a.verdict); return autoport.row(g)
+    return _quiet(a, go, lambda r: print(f'{r["name"]}: {r["status"]}'))
+
+
+def cmd_report(a):
+    from porter import autoport, library, mygames
+    def go():
+        roots, keys = _library(a); g = library.by_id(roots, a.title_id, keys)
+        return {'file': str(mygames.report(g, a.out, keys=keys, device_log=autoport.device_log(mygames.state(g.tid).get('package', ''), a.device)))}
+    return _quiet(a, go, lambda r: print(r['file']))
+
+
 def main(argv):
     if hasattr(sys.stdout, 'reconfigure'): sys.stdout.reconfigure(encoding='utf-8', errors='replace')   # game names and progress bars on a Windows console
     a = _parser().parse_args(argv)
-    return {'doctor': cmd_doctor, 'profiles': cmd_profiles, 'inspect': cmd_inspect, 'port': cmd_port, 'install': cmd_install, 'devices': cmd_devices, 'tools': cmd_tools, 'config': cmd_config, 'saves': cmd_saves, 'driver': cmd_driver, 'host': cmd_driver}[a.cmd](a)
+    return {'doctor': cmd_doctor, 'profiles': cmd_profiles, 'inspect': cmd_inspect, 'port': cmd_port, 'install': cmd_install, 'devices': cmd_devices, 'tools': cmd_tools, 'config': cmd_config, 'saves': cmd_saves, 'driver': cmd_driver, 'host': cmd_driver,
+            'library': cmd_library, 'targets': cmd_targets, 'firmware': cmd_firmware, 'tidy': cmd_tidy, 'plan': cmd_plan, 'build': cmd_build, 'verdict': cmd_verdict, 'report': cmd_report, 'info': cmd_info}[a.cmd](a)

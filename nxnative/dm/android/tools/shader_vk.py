@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent.parent / 'gfx/tools'
 sys.path[:0] = [str(TOOLS), str(HERE)]
 import android_profile, dmsh_facts, dmsh_chain, dmsv, shader_products, spv_half, spv_precise, spv_texture_offsets   # noqa: E402  (DM_GAME picks the profile)
-from forkpool import fork_map   # noqa: E402  (the pool without /dev/shm's semaphores, as on Android)
+from forkpool import fork_map, spawn_map   # noqa: E402  (the pool without /dev/shm's semaphores, as on Android)
 from shader_split import glslc_stage   # the package reader also recognizes headerless compute code
 
 ap = argparse.ArgumentParser()
@@ -447,13 +447,23 @@ def _final_one(item):
     except Exception as e:
         return key16, None, str(e)
 
-def final_map(items, J, w):
+def thread_map(fn, items, J, progress=None):
+    """fn over items in J threads, the results in order as they come; progress(done, total) after each. For passes that read a file or two per shader: on Windows a virus scanner makes each
+    first open wait for milliseconds (73,496 shaders read one at a time: a quarter of an hour, the processor idle). A few hundred results at most wait in memory"""
+    J = max(1, min(J, 32)); n = 0
+    with cf.ThreadPoolExecutor(J) as ex:
+        for at in range(0, len(items), J * 8):
+            for r in ex.map(fn, items[at:at + J * 8]):
+                n += 1
+                if progress: progress(n, len(items))
+                yield r
+
+def final_map(items, J, w, progress=None):
     """The per-shader end of the build over forked children (forkpool.py: Android has no /dev/shm for a pool's semaphores),
-    or in order where fork does not exist (Windows)"""
-    if J <= 1 or not hasattr(os, 'fork'):
-        _final_init(w)
-        return [_final_one(it) for it in items]
+    or in started processes where fork does not exist (Windows; threads for a few); progress(done, total) is called there after each shader"""
     _final_init(w)
+    if J > 1 and not hasattr(os, 'fork') and len(items) >= 2000: return spawn_map(_final_one, items, J, _final_init, (w,), progress)
+    if J <= 1 or not hasattr(os, 'fork'): return list(thread_map(_final_one, items, J, progress))
     return fork_map(_final_one, items, J)
 
 def main():
@@ -495,6 +505,24 @@ def main():
     if not keys: raise ValueError('no shaders selected for export')
     if a.report and os.path.abspath(a.report) == os.path.abspath(a.out): raise ValueError('shader report must not overwrite the bundle')
     batch_errors, failures, rs = {}, {}, []
+    def reporter(step):   # a pass's progress lines; called one call at a time, so the count only grows
+        last, t0 = [0.0], time.time()
+        def show(done, total):
+            now = time.time()
+            if done < total and now - last[0] < BEAT: return
+            last[0] = now
+            print(f'progress: {step} {total:,} shaders: {done}/{total} shaders ({now - t0:.0f}s)', flush=True)
+        return show
+    def reading(ks, fn):
+        """(key, fn(the shader's product), None) for each of ks in order, or (key, None, the reason) for one that cannot be read; a shader without a product is left out"""
+        def one(k):
+            try:
+                product = shader_products.output(w, k, STAGES[stages[k]])
+                return k, None if product is None else (fn(product),), None
+            except Exception as e: return k, None, str(e)
+        for k, got, err in thread_map(one, ks, a.jobs, reporter('checking')):
+            if err is not None: yield k, None, err
+            elif got is not None: yield k, got[0], None
     def xl(ch):
         result = None
         try:
@@ -505,26 +533,31 @@ def main():
         except Exception as e:
             return result, str(e)
     def translate(selected, step):
-        """Translate the shaders in batches, one translation process per batch. Each batch that finishes adds to the count and the progress lines say how far the pass has come:
-        a translation of minutes is not a silence. The step is the name of the pass (the porter shows it)"""
+        """Translate the shaders in batches, one translation process per batch. The progress lines say how far the pass has come: a translation of minutes is not a silence.
+        The batches are equal and end together, so the count is of the products on disk (a shader's .res.json is the last file the translator writes for it), not of ended batches.
+        The step is the name of the pass (the porter shows it)"""
         chunks = [selected[i::a.jobs] for i in range(a.jobs) if selected[i::a.jobs]]
-        total, done, t0, last, ends = len(selected), 0, time.time(), 0.0, []
+        def products():
+            with os.scandir(w) as files: return sum(e.name.endswith('.res.json') and not e.name.endswith('.base.res.json') for e in files)
+        total, done, shown, i, t0, last, ends, had = len(selected), 0, 0, 0, time.time(), 0.0, [], products()   # had: other passes' products
         print(f'progress: {step}: 0/{total} shaders', flush=True)
         with cf.ThreadPoolExecutor(len(chunks)) as ex:
             futs = {ex.submit(xl, ch): ch for ch in chunks}
-            # as_completed, not map: a batch that finishes first is counted first, so the count follows the work and not the order of the batches
-            for i, fut in enumerate(cf.as_completed(futs), 1):
-                ch = futs[fut]
-                result, error = fut.result()
-                if result is not None: rs.append(result)
-                # A failed process may have written valid products before it stopped.
-                # Keep its diagnostic for keys with no output, and validate each product.
-                batch_errors.update(dict.fromkeys(ch, error))
-                done += len(ch)
-                now = time.time(); ends.append(now - t0)
-                if i == len(chunks) or now - last >= BEAT:
-                    last = now
-                    print(f'progress: {step}: {done}/{total} shaders ({i} of {len(chunks)} batches, {now - t0:.0f}s)', flush=True)
+            pending = set(futs)
+            while pending:
+                finished, pending = cf.wait(pending, timeout=BEAT, return_when=cf.FIRST_COMPLETED)
+                for fut in finished:
+                    ch = futs[fut]
+                    result, error = fut.result()
+                    if result is not None: rs.append(result)
+                    # A failed process may have written valid products before it stopped.
+                    # Keep its diagnostic for keys with no output, and validate each product.
+                    batch_errors.update(dict.fromkeys(ch, error))
+                    done += len(ch); i += 1; ends.append(time.time() - t0)
+                now = time.time()
+                if not pending or now - last >= BEAT:
+                    last = now; shown = max(shown, done, min(products() - had, total)) if pending else total
+                    print(f'progress: {step}: {shown}/{total} shaders ({i} of {len(chunks)} batches, {now - t0:.0f}s)', flush=True)
         # The batches run at the same time, so the time a batch ends at is about the time it took: the slowest one says how long a batch of this size takes on this device.
         print(f'{step}: {len(chunks)} batches, {time.time() - t0:.0f} s (the slowest batch {max(ends) if ends else 0:.0f} s)', flush=True)
     # Establish the interface using exactly main's inference before address sharing.
@@ -536,14 +569,13 @@ def main():
     translate(keys, f'translating {len(keys):,} shaders')
     # second pass (as the Mac chain's dmsh_build.py finish): vertex shaders with inputs used only as integers, translated again with those inputs reported as uint (int_inputs)
     again = []
-    for k in keys:
-        if stages[k] != 'vs' or k in failures: continue
+    def integer_inputs(product):
+        if product[1].get('constant_buffer_address') is not False: raise ValueError('translator did not disable constant-buffer address optimization')
+        return int_inputs(product[0])
+    for k, ints, err in reading([k for k in keys if stages[k] == 'vs'], integer_inputs):
+        if err is not None: failures[k] = err; continue
         try:
-            product = shader_products.output(w, k, STAGES[stages[k]])
-            if product is None: continue
-            if product[1].get('constant_buffer_address') is not False:
-                raise ValueError('translator did not disable constant-buffer address optimization')
-            extra = {l: t for l, t in int_inputs(product[0]).items() if l not in jobs[k]['attr']}
+            extra = {l: t for l, t in ints.items() if l not in jobs[k]['attr']}
             if extra:
                 jobs[k]['attr'].update(extra)
                 # A failed retry must not retain the first pass's incompatible input interface.
@@ -561,12 +593,10 @@ def main():
     if fetch1d not in ('off', 'buffer'): raise ValueError(f'android_fetch1d must be off or buffer: {fetch1d}')
     if fetch1d == 'buffer':
         again = []
-        for k in keys:
-            if k in failures: continue
+        for k, fetched, err in reading([k for k in keys if k not in failures], lambda product: product[1].get('fetch1d', ())):
+            if err is not None: failures[k] = err; continue
             try:
-                product = shader_products.output(w, k, STAGES[stages[k]])
-                if product is None: continue
-                slots = [s for s in product[1].get('fetch1d', ()) if str(s) not in jobs[k]['tex']]
+                slots = [s for s in fetched if str(s) not in jobs[k]['tex']]
                 if slots:
                     jobs[k]['tex'] = {**jobs[k]['tex'], **{str(s): 'buffer' for s in slots}}
                     for suffix in ('.spv', '.res.json'): os.unlink(os.path.join(w, k + suffix))
@@ -576,19 +606,20 @@ def main():
             print(f'translating {len(again)} shaders again with their 1D integer fetch slots as texture buffers (android_fetch1d buffer) ...', flush=True)
             translate(again, f'translating {len(again):,} shaders again (1D fetch slots)')
     original_inputs, optimized, baselines = {}, [], set()
-    for k in keys:
-        if stages[k] != 'vs' or k in failures: continue
+    def interface(product):   # (signature, None), or (None, the reason): such a shader keeps its baseline
+        if product[1].get('constant_buffer_address') is not False: raise ValueError('translator did not preserve the baseline vertex interface')
+        try: return shader_products.vertex_input_signature(product[0]), None
+        except Exception as e: return None, str(e)
+    for k, sig, err in reading([k for k in keys if stages[k] == 'vs' and k not in failures], interface):
+        if err is not None: failures[k] = err; continue
         try:
-            product = shader_products.output(w, k, 0)
-            if product is None: continue
-            if product[1].get('constant_buffer_address') is not False:
-                raise ValueError('translator did not preserve the baseline vertex interface')
             # Keep both validated baseline files: an optional optimization must
             # never remove a shader that the original export could ship.
             for suffix in ('.spv', '.res.json'):
                 os.replace(os.path.join(w, k + suffix), os.path.join(w, k + '.base' + suffix))
             baselines.add(k)
-            original_inputs[k] = shader_products.vertex_input_signature(product[0])
+            if sig[1] is not None: raise ValueError(sig[1])
+            original_inputs[k] = sig[0]
             jobs[k]['constant_buffer_address'] = True
             # Freeze attr: never re-infer from optimized SPIR-V.
             optimized.append(k)
@@ -602,12 +633,9 @@ def main():
     # shaders. Forwarding 16 vec4s plus built-ins exceeds a 64-component geometry input limit.
     # Guest reads used for culling remain tracked independently. XFB keeps the conservative path.
     fragment_inputs = 0
-    for k in keys:
-        if stages[k] != 'ps' or k in failures: continue
-        try:
-            product = shader_products.output(w, k, STAGES[stages[k]])
-            if product is not None: fragment_inputs |= spirv_bindings(product[0])[2][1][0]
-        except Exception as e: failures[k] = str(e)
+    for k, inputs, err in reading([k for k in keys if stages[k] == 'ps' and k not in failures], lambda product: spirv_bindings(product[0])[2][1][0]):
+        if err is not None: failures[k] = err
+        else: fragment_inputs |= inputs
     geometry = [k for k in keys if stages[k] == 'gs' and not jobs[k].get('xfb') and k not in failures]
     for k in geometry:
         jobs[k]['gs_passthrough_mask'] = fragment_inputs & 0xffff
@@ -629,7 +657,8 @@ def main():
     # gigabytes together), and the entry's small parts come back.
     items = [(k, stages[k], c1s[k], gs_var[k] if k in gs_var else int(k, 16), handle_remaps.get(k), jobs[k].get('local'),
               failures.get(k), batch_errors.get(k), original_inputs.get(k)) for k in keys]
-    for key16, got, err in final_map(items, min(a.jobs, len(items)), w):
+    print(f'progress: finishing {len(items):,} shaders: 0/{len(items)} shaders', flush=True)
+    for key16, got, err in final_map(items, min(a.jobs, len(items)), w, reporter('finishing')):
         if err is not None:
             failed.append([f'{key16:016x}', err])
             fails[err] += 1
@@ -642,18 +671,11 @@ def main():
     # SPIR-V or the source packs/jobs while dmsv compresses bounded batches.
     packs.clear(); jobs.clear(); c1s.clear(); cap.clear()
     if a.zstd: print(f'compressing {len(entries)} shaders (zstd level {a.zstd}, {a.jobs} threads) ...', flush=True)
-    # The writer calls the callback one call at a time: the count only grows
-    cplast, t0 = [0.0], time.time()
-    def compressed(done, total):
-        now = time.time()
-        if done < total and now - cplast[0] < BEAT: return
-        cplast[0] = now
-        print(f'progress: compressing {total:,} shaders: {done}/{total} shaders ({now - t0:.0f}s)', flush=True)
-    ver, raw, stored = dmsv.write(a.out, entries, level=a.zstd, jobs=a.jobs, progress=compressed)
+    ver, raw, stored = dmsv.write(a.out, entries, level=a.zstd, jobs=a.jobs, progress=reporter('compressing'))
     if a.report:
         with open(a.report, 'w', encoding='utf-8') as f: json.dump(dict(schema=1, expected=expected, failed=failed), f)
     print(f'{len(entries)} of {len(keys)} shaders → {a.out} ({os.path.getsize(a.out) / 2**20:.1f} MB, version {ver}: SPIR-V {raw / 2**20:.1f} MB'
           f'{f", {stored / 2**20:.1f} MB compressed" if ver > 1 else ""}); failed: {dict(fails)}; binding kinds: {dict(kinds_all)}')
     for e, n in errs.most_common(8): print(f'  translator: {n:5d}  {e}')
 
-main()
+if __name__ == '__main__': main()   # a spawned child (spawn_map) loads this file for its functions only

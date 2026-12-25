@@ -1,5 +1,5 @@
 # Unit tests of the port pipeline's own parts (python -m unittest discover tests). They need no game files, toolchains or device.
-import hashlib, importlib.util, json, os, random, re, shutil, struct, sys, tempfile, unittest
+import hashlib, importlib.util, json, os, random, re, shutil, struct, sys, tempfile, unittest, unittest.mock
 from pathlib import Path
 from unittest import mock
 
@@ -403,6 +403,18 @@ class Misc(unittest.TestCase):
             done = t.read_text(encoding='utf-8'); self.assertIsNone(pipeline.unity_stack(t, {'Unity'})); self.assertEqual(t.read_text(encoding='utf-8'), done)
         finally: shutil.rmtree(d.parent, ignore_errors=True); os.environ.pop('DM_GAMES_DIR', None)
 
+    def test_engine_env(self):   # a provisional Telltale profile: the upload of CPU-filled 2D textures, once, also into an android.tsv that exists already; a value set there stays, another engine gets nothing
+        d = profile_dir([('status', 'experimental')])
+        try:
+            t, a = d / 'game.tsv', d / 'android.tsv'; base = t.read_text(encoding='utf-8'); before = a.read_text(encoding='utf-8')
+            self.assertEqual(pipeline.engine_env(d), []); self.assertEqual(a.read_text(encoding='utf-8'), before)
+            t.write_text(base + 'zip_store\t.mp4:.ttarch2:.metallib\n', encoding='utf-8')
+            self.assertEqual(pipeline.engine_env(d), [('Telltale Tool', 'DM_NVN_CPU_TEX2D_FIRST_USE=1')])
+            g = game.load(d.name); self.assertIn('DM_NVN_CPU_TEX2D_FIRST_USE=1', android_profile.AndroidProfile(g).env)
+            done = a.read_text(encoding='utf-8'); self.assertEqual(pipeline.engine_env(d), []); self.assertEqual(a.read_text(encoding='utf-8'), done)
+            a.write_text(before + 'env\tDM_NVN_CPU_TEX2D_FIRST_USE=0\n', encoding='utf-8'); self.assertEqual(pipeline.engine_env(d), [])
+        finally: shutil.rmtree(d.parent, ignore_errors=True); os.environ.pop('DM_GAMES_DIR', None)
+
     def test_mt_replay_option(self):   # --mt-replay: off unless given; the port's env rows then end with DM_VK_MT_REPLAY=1 (gfx_vk_dq.c)
         from porter import cli
         self.assertTrue(cli._parser().parse_args(['port', 'x', '--mt-replay']).mt_replay); self.assertFalse(cli._parser().parse_args(['port', 'x']).mt_replay)
@@ -445,6 +457,15 @@ class Misc(unittest.TestCase):
         self.assertTrue(pipeline.Options.from_args(cli._parser().parse_args(['port', 'x', '--no-menu-button'])).no_menu_button)   # the CLI passes it on
         front = (Path(pipeline.__file__).parents[1] / 'nxnative/dm/android/front_android.c').read_text(encoding='utf-8')
         self.assertIn('getenv("DM_MENU_BUTTON")', front)   # the name the device reads is the name porter writes
+
+    def test_a_language_the_game_lacks(self):
+        have = ['en-US', 'ja', 'fr']
+        with self.assertRaisesRegex(pipeline.BuildError, 'no ru'): pipeline.pick_language('ru', have)
+        with unittest.mock.patch.object(pipeline, 'say') as say:
+            for asked, langs, want in (('ru', have, 'en-US'), ('ru', ['ja'], 'ja')): self.assertEqual(pipeline.pick_language(asked, langs, True), want)
+            self.assertEqual(say.call_count, 2)
+            for asked, langs, want in (('ru', [], 'ru'), ('ja', have, 'ja'), ('fr-CA', have, 'fr'), ('', ['ja'], 'ja'), ('System', have, 'system')): self.assertEqual(pipeline.pick_language(asked, langs, True), want)
+            self.assertEqual(say.call_count, 2)
 
     def test_sysdata_no_firmware_text(self):   # the [RED] line without --firmware: MiiModel's wording as before; the shared fonts say what the host draws instead
         mii = pipeline.sysdata_no_firmware('Mario Kart 8 Deluxe', [0x0100000000000802])

@@ -1,6 +1,6 @@
 # The tools a port needs on the player's machine, found and checked (`porter doctor`, the GUI's setup screen). Nothing here is shipped with the tool:
 # the player installs the Android NDK (r27c), the .NET SDK (10) and, to install from the tool, platform-tools (adb), or has `porter tools --download` (porter.fetch)
-# fetch them from Google and Microsoft into their nx2android folder (paths.player_tools()), which the finders here also search.
+# fetch them from Google and Microsoft into their nx2kami folder (paths.player_tools()), which the finders here also search.
 import glob, importlib.util, os, re, shutil, subprocess, sys
 from dataclasses import dataclass, field
 from pathlib import Path
