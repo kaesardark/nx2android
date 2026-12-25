@@ -8,8 +8,8 @@
 # Shader pack: u32 version hash, u32 effects, u32 variations, u32 stages, u32 end of the tables; three tables with nothing between them, then the stages' data
 #   · stages, 32 bytes each: {u32 kind (0 vertex, 1 pixel, 3 compute), 5 u32 of flags, u32 offset from the pack's start, u32 length}; one stage's data follows the other's. Data = reflection records, the code area,
 #     u32 length of the control section, the control section (to the end). Nothing in it is aligned
-#   · variations, of variable length: {u32 effect, 6 u32 (feature bits, a hash), u32 1, u32 n, n × 12 bytes}, then a compute one {u32 ×3 thread group, u32 stage},
-#     a graphics one {u32 ×6, u32 vertex stage, u32 pixel stage or -1, u32 -1}
+#   · variations, of variable length: {u32 effect, 6 u32 (feature bits, a hash), u32 passes, u32 n, n × 12 bytes}, then each pass: a compute one
+#     {u32 ×3 thread group, u32 stage}, a graphics one {u32 ×6, u32 vertex stage, u32 pixel stage or -1, u32 -1}
 import struct, zlib
 WRAPPED, STORED, ARCHIVE, NONE = b'ZCTT', b'NCTT', b'4ATT', 0xffffffff
 CTL, GFX, CS = bytes.fromhex('34127698'), bytes.fromhex('78563412'), bytes.fromhex('79563412')
@@ -81,14 +81,17 @@ def stage(d, i, kind, at, size):
     return st, x[c:], x[g:c - 4]
 
 def variations(d, at, end, count, kinds):
-    """The variation table → [(effect, {stage: index})]; it must end exactly at the tables' end"""
+    """The variation table → [(effect, {stage: index})], one entry per pass; it must end exactly at the tables' end"""
     out = []; u32 = lambda p, n: struct.unpack_from(f'<{n}I', d, p) if p + 4 * n <= end else (NONE,) * n
     for i in range(count):
-        effect, one, n = *u32(at, 1), *u32(at + 28, 2); p = at + 36 + 12 * n; g = u32(p, 9); c = g[:4]
-        if one != 1 or n > 64: raise ValueError(f'variation {i} at {at:#x}: {one}, {n}')
-        if all(0 < x <= 1024 for x in c[:3]) and kinds.get(c[3]) == 'cs': out.append((effect, {'cs': c[3]})); at = p + 16
-        elif kinds.get(g[6]) == 'vs' and (g[7] == NONE or kinds.get(g[7]) == 'ps') and g[8] == NONE: out.append((effect, {'vs': g[6], **({'ps': g[7]} if g[7] != NONE else {})})); at = p + 36
-        else: raise ValueError(f'variation {i} at {at:#x}: stages {g}')
+        effect, passes, n = *u32(at, 1), *u32(at + 28, 2)
+        if not 0 < passes <= 16 or n > 64: raise ValueError(f'variation {i} at {at:#x}: {passes} passes, {n} items')
+        at += 36 + 12 * n
+        for _ in range(passes):
+            g = u32(at, 9); c = u32(at, 4)
+            if all(0 < x <= 1024 for x in c[:3]) and kinds.get(c[3]) == 'cs': out.append((effect, {'cs': c[3]})); at += 16
+            elif kinds.get(g[6]) == 'vs' and (g[7] == NONE or kinds.get(g[7]) == 'ps') and g[8] == NONE: out.append((effect, {'vs': g[6], **({'ps': g[7]} if g[7] != NONE else {})})); at += 36
+            else: raise ValueError(f'variation {i}, the pass at {at:#x}: stages {g}')
     if at != end: raise ValueError(f'the variations end at {at:#x}, the tables at {end:#x}')
     return out
 

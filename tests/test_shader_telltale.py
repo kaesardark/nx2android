@@ -17,8 +17,9 @@ def data(kind, seed, more=b''):   # 5 bytes of reflection: nothing is aligned
 
 def pack(kinds, variations, more=b'', tail=b''):
     blobs = [data(k, i, more) for i, k in enumerate(kinds)]; var = b''
-    for effect, extra, st in variations:
-        var += struct.pack('<9I', effect, 0x100, 0, 0, 0xabcd, 0x1234, 0, 1, len(extra)) + b''.join(struct.pack('<3I', *e) for e in extra) + (struct.pack('<4I', 8, 4, 1, st[0]) if len(st) == 1 else struct.pack('<9I', 0, 0, 0, 0x4c0, 0, 0, *st, NONE))
+    for effect, extra, *passes in variations:
+        var += struct.pack('<9I', effect, 0x100, 0, 0, 0xabcd, 0x1234, 0, len(passes), len(extra)) + b''.join(struct.pack('<3I', *e) for e in extra)
+        for st in passes: var += struct.pack('<4I', 8, 4, 1, st[0]) if len(st) == 1 else struct.pack('<9I', 0, 0, 0, 0x4c0, 0, 0, *st, NONE)
     var += tail; at = end = 20 + 32 * len(kinds) + len(var); rows = b''
     for k, b in zip(kinds, blobs): rows += struct.pack('<8I', k, 0x2000003b, 0, 0, 0, 0, at, len(b)); at += len(b)
     return struct.pack('<5I', 0x844ff3c8, 3, len(variations), len(kinds), end) + rows + var + b''.join(blobs)
@@ -43,6 +44,10 @@ class Pack(unittest.TestCase):
         f = tt.shaders(pack(KINDS, VARS), '/a')
         self.assertEqual([(w, s) for w, s, _, _ in f], [('/a#T3FX@0#var0', 'vs'), ('/a#T3FX@0#var0', 'ps'), ('/a#T3FX@0#var1', 'vs'), ('/a#T3FX@0#var1', 'ps'), ('/a#T3FX@stage3', 'cs'), ('/a#T3FX@stage4', 'vs')])
         for (_, _, c, k), i in zip(f, (0, 1, 0, 2, 3, 4)): self.assertEqual((k, c), (code(KINDS[i], i), ctl(code(KINDS[i], i), i, (8, 4, 1) if KINDS[i] == 3 else (0, 0, 0))))
+
+    def test_a_variation_of_two_passes(self):
+        f = tt.shaders(pack([0, 1, 0, 1], [(0, [(0x11, 0, 0x100)], (0, 1), (2, 3)), (1, [], (0, 3))]), '/a')
+        self.assertEqual([w for w, *_ in f], [f'/a#T3FX@{e}#var{i}' for e, i in ((0, 0), (0, 0), (0, 1), (0, 1), (1, 2), (1, 2))]); self.assertEqual([k for *_, k in f], [code(s % 2, s) for s in (0, 1, 2, 3, 0, 3)])
 
     def test_control_magic_inside_the_code(self):
         self.assertEqual([k for *_, k in tt.shaders(pack([0, 1], [(0, [], (0, 1))], tt.CTL), '/a')], [code(0, 0, tt.CTL), code(1, 1, tt.CTL)])
