@@ -90,7 +90,7 @@ class LibraryTab(QWidget):
         self.why, self.no_lang, self.mode_note = (muted(QLabel('')) for _ in range(3)); self.no_lang.hide(); self.mode_note.hide(); self.mode.currentIndexChanged.connect(lambda _: self.check_mode()); self.language.currentIndexChanged.connect(lambda _: self.check_language())
         form.addRow(tr('Driver'), self.driver); form.addRow(self.why); form.addRow(tr('Game language'), self.language); form.addRow(self.no_lang); form.addRow(tr('Mode'), self.mode); form.addRow(self.mode_note); o.addLayout(form)
         self.mods_box = QGroupBox(tr('Translations and mods')); self.mods_lay = QVBoxLayout(self.mods_box); self.mods_lay.setContentsMargins(0, 4, 0, 0); o.addWidget(self.mods_box); self.mods = []
-        self.install = QCheckBox(tr('Install and start on the device')); self.install.setChecked(True); self.install.toggled.connect(lambda _: self.buttons()); o.addWidget(self.install)
+        self.install = QCheckBox(tr('Install on the device')); self.install.setChecked(True); self.install.toggled.connect(lambda _: self.buttons()); o.addWidget(self.install)
         self.replace = QCheckBox(tr('Replace an app signed with another key')); self.replace.setToolTip(tr('Deletes its saves.')); o.addWidget(self.replace); v.addWidget(self.opts)
         self.facts = prose()
         self.rep = QPushButton(tr('Save report…')); self.rep.clicked.connect(self.report); v.addWidget(self.rep, 0, Qt.AlignLeft); v.addStretch(1)
@@ -350,7 +350,8 @@ class LibraryTab(QWidget):
         if self.mode.currentData(): args += ['--mode', self.mode.currentData()]
         for m, b in self.mods:
             if b.isEnabled() and b.isChecked(): args += ['--mod', m['spec']]
-        if self.install.isChecked(): args += ['--install', '--launch'] + (['--replace-signer'] if self.replace.isChecked() else [])
+        if self.install.isChecked(): args += ['--install'] + (['--replace-signer'] if self.replace.isChecked() else [])
+        self.installs = '--install' in args   # the game is not started: the player opens it when ready
         self.building, self.last_red, self.cancelled, self.t0, self.stages = g['name'], '', False, time.time(), 0
         self.log.clear(); self.overall.start(args, g['name']); self.tell(tr('starting…')); self.prog.setVisible(True); self.prog.setRange(0, 0)
         self.porter.start(args); self.buttons()
@@ -373,7 +374,7 @@ class LibraryTab(QWidget):
 
     def on_finished(self, code):
         took = hms(time.time() - self.t0); self.prog.setVisible(False); self.overall.stop()
-        self.tell(f'{self.building}: ' + (tr('done in {time}', time=took) if code == 0 else tr('cancelled') if self.cancelled or code == 130 else
+        self.tell(f'{self.building}: ' + ((tr('done in {time}, the game is on the device', time=took) if self.installs else tr('done in {time}', time=took)) if code == 0 else tr('cancelled') if self.cancelled or code == 130 else
                                                 tr('failed after {time}: {why}', time=took, why=self.last_red or tr('the log says why'))))
         self.buttons(); self.scan()   # its status, and whether to ask how it runs
         if self.cancelled: self.tidy()   # a stopped process could not

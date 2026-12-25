@@ -60,11 +60,17 @@ class Library(unittest.TestCase):
     def test_a_translation_goes_into_the_build_only_when_ticked(self):
         t = self.tab(); self.assertEqual([b.isEnabled() for _, b in t.mods], [True, False, False]); self.assertFalse(t.mods[0][1].isChecked())
         self.assertNotIn('--mod', self.started(t)); t.mods[0][1].setChecked(True); a = self.started(t)
-        self.assertEqual(a[:4], ['build', A, '--for', 'rp6']); self.assertEqual(a[a.index('--mod') + 1], '/g/Русификатор'); self.assertEqual(a.count('--mod'), 1); self.assertIn('--launch', a)
+        self.assertEqual(a[:4], ['build', A, '--for', 'rp6']); self.assertEqual(a[a.index('--mod') + 1], '/g/Русификатор'); self.assertEqual(a.count('--mod'), 1); self.assertIn('--install', a); self.assertNotIn('--launch', a)
 
     def test_a_game_the_keys_are_too_old_for_says_so_and_cannot_be_built(self):
         t = self.tab(); self.assertTrue(t.go.isEnabled() and t.no_key.isHidden()); t.plan['missing_key'] = ['master_key_16', 'master_key_15']; t.show_plan(); t.buttons()
         self.assertFalse(t.go.isEnabled() or t.no_key.isHidden()); self.assertIn('master_key_16', t.no_key.text()); t.grid.setCurrentRow((t.grid.currentRow() + 1) % 3); self.assertTrue(t.no_key.isHidden())
+
+    def test_the_end_says_the_game_is_on_the_device_only_after_an_install(self):
+        for on in (True, False):
+            t = self.tab(); t.install.setChecked(on); self.started(t)
+            with patch.object(t, 'tell') as say, patch.object(t, 'scan'): t.on_finished(0)
+            self.assertEqual('on the device' in say.call_args[0][0] or 'на устройство' in say.call_args[0][0], on)
 
     def test_the_driver_is_automatic_with_its_reason_until_another_is_chosen(self):
         t = self.tab(); self.assertIn('Turnip R8', t.driver.currentText()); self.assertIn('Adreno 740', t.why.text()); self.assertIn('KIMCHI', t.why.text()); self.assertNotIn('--driver', self.started(t))

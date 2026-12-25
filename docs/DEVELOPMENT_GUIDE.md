@@ -72,7 +72,7 @@ python -m porter tidy
 python -m porter config target rp6
 python -m porter library
 python -m porter plan <title ID>
-python -m porter build <title ID> --mod "D:\Switch\Game\Translation" --install --launch
+python -m porter build <title ID> --mod "D:\Switch\Game\Translation" --install
 python -m porter verdict <title ID> works
 python -m porter report <title ID> --out .
 python -m porter info <title ID>

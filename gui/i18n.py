@@ -56,7 +56,7 @@ RU = {
     'None found in the game\'s folder.': 'В папке игры не найдены.', 'Put the game in a folder of its own to use mods.': 'Чтобы подключать моды, положите игру в отдельную папку.',
     "replaces the game's executable: not supported": 'заменяет исполняемый файл игры: не поддерживается', 'unpack this archive into the game\'s folder first': 'сначала распакуйте архив в папку игры',
     'cannot be read: {why}': 'не читается: {why}', 'translation': 'перевод',
-    'Install and start on the device': 'Установить и запустить на устройстве', 'Replace an app signed with another key': 'Заменить приложение с другой подписью', 'Deletes its saves.': 'Его сохранения удалятся.',
+    'Install on the device': 'Установить на устройство', 'Replace an app signed with another key': 'Заменить приложение с другой подписью', 'Deletes its saves.': 'Его сохранения удалятся.',
     'Build': 'Собрать', 'Try': 'Попробовать', 'Stop the build': 'Остановить', 'Open folder': 'Открыть папку', 'Save report…': 'Сохранить отчёт…',
     'How does it run?': 'Как она работает?', 'Works': 'Работает', 'Has problems': 'С проблемами', 'Does not start': 'Не запускается',
     'Folder for the report': 'Папка для отчёта', 'Report saved: {file}. It holds logs and the profile, no keys or game files.': 'Отчёт сохранён: {file}. В нём журналы и профиль, без ключей и файлов игры.',
@@ -65,7 +65,7 @@ RU = {
     '{stage}: done in {time}': '{stage}: готово за {time}', '{stage}: failed after {time}': '{stage}: не вышло через {time}',
     'Your prod.keys is too old for this game: it needs {need}, and the newest key there is {have}. Update your Switch, dump prod.keys from it again and choose the new file in Settings.':
         'Ваш prod.keys слишком старый для этой игры: ей нужен {need}, а самый новый ключ в файле – {have}. Обновите приставку, снимите с неё prod.keys заново и выберите новый файл в «Настройках».',
-    'starting…': 'запуск…', '{time} left in this step': 'до конца этапа {time}', '{done} of {total}': '{done} из {total}', 'done in {time}': 'готово за {time}', 'cancelled': 'отменено', 'failed after {time}: {why}': 'не вышло через {time}: {why}', 'the log says why': 'причина в журнале',
+    'starting…': 'запуск…', '{time} left in this step': 'до конца этапа {time}', '{done} of {total}': '{done} из {total}', 'done in {time}': 'готово за {time}', 'done in {time}, the game is on the device': 'готово за {time}, игра установлена на устройство', 'cancelled': 'отменено', 'failed after {time}: {why}': 'не вышло через {time}: {why}', 'the log says why': 'причина в журнале',
     'Set prod.keys first.': 'Сначала укажите prod.keys.', 'Log': 'Журнал',
     # the stages of a build and their steps (NUMBERED: without the numbers in them)
     'copy the game to this computer': 'Копирование игры на компьютер', 'decompress NSZ / XCZ': 'Распаковка NSZ / XCZ', 'build nx_extract': 'Подготовка распаковщика', 'extract DLC': 'Распаковка DLC',
