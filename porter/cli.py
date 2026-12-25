@@ -106,6 +106,7 @@ def _parser():
     hs = sub.add_parser('host', help="a port on the device brought to this version's host, without the game files: its libdmhost.so is built again from the profile (the saves and the game's data stay)")
     hs.add_argument('--package', default='', help='the app (default: the only ported game installed)')
     hs.add_argument('--device', default='', help='adb serial (default: the configured device, else the only one)')
+    hs.add_argument('--debug', action='store_true', help='a development host in a release app too, for looking into a drawing error: it takes DM_CTL (env.txt); without this option the next update brings the app\'s own kind back')
     hs.add_argument('--jobs', type=int, default=os.cpu_count() or 8); hs.add_argument('--json', action='store_true')
     lb = sub.add_parser('library', help='the games in your game folders (porter config games), with their updates and DLC, and whether each can be built')
     tg = sub.add_parser('targets', help='the devices the library builds for'); tg.add_argument('--connected', action='store_true', help='the connected device instead')
@@ -309,7 +310,7 @@ def cmd_driver(a):   # porter driver and porter host: the installed APK rebuilt 
             lock = adb.hold(paths.user_dir())   # they reinstall the APK: not while porter install runs on the device
             try:
                 out = driver.swap(adb, saves.pick_app(adb, a.package), None if a.system else a.library) if a.cmd == 'driver' else \
-                      host.update(adb, saves.pick_app(adb, a.package), a.jobs)
+                      host.update(adb, saves.pick_app(adb, a.package), a.jobs, True if a.debug else None)
             finally:
                 if lock: lock.close()
     except (BuildError, AdbError) as e:   # AdbError: the device went away on the way (a pulled cable, adb killed)

@@ -152,8 +152,8 @@ def check_profile(package, manifest, title_id):
                      f'port the game again')
 
 
-def update(adb, package, jobs=os.cpu_count() or 8):
-    """package's libdmhost.so built again from this checkout and installed. → {'package', 'title_id', 'debug', 'host'}"""
+def update(adb, package, jobs=os.cpu_count() or 8, debug=None):
+    """package's libdmhost.so built again from this checkout and installed; debug: a development host (it takes DM_CTL) also in a release app, None: as the app is. → {'package', 'title_id', 'debug', 'host'}"""
     files = datapack.files_folder(package)
     try: manifest = json.loads(adb.read_text(f'{files}/nx2a-data.json') or '{}')
     except ValueError: manifest = {}
@@ -171,7 +171,7 @@ def update(adb, package, jobs=os.cpu_count() or 8):
     modules = [module_tables(adb.read_text(f'{files}/mods/{n}.cuts.tsv'), adb.read_text(f'{files}/mods/{n}.obs.tsv')) for n in names]
     stale = stale_sources(record, title_id, modules=modules)
     if stale: raise BuildError(f'{package}: the game\'s code on the device was rewritten with other sources than this checkout\'s ({", ".join(stale)}): port the game again from its files')
-    debug = 'DEBUGGABLE' in adb.shell(f'dumpsys package {shlex.quote(package)} | grep -m1 flags=', check=False)
+    if debug is None: debug = 'DEBUGGABLE' in adb.shell(f'dumpsys package {shlex.quote(package)} | grep -m1 flags=', check=False)
     ndk, _ = toolchain.find_ndk()
     if not ndk: raise BuildError('no Android NDK found: python -m porter tools --download')
     with tempfile.TemporaryDirectory(prefix='nx2a_host_') as t:

@@ -111,6 +111,8 @@ python -m porter driver --system --package org.nx2a.supermario3dworld
 python -m porter host --package org.nx2a.supermario3dworld
 ```
 
+`--debug` puts a development host in a release app, so a drawing error can be looked into without a new port: with a `DM_CTL=<file>` row in the app's `env.txt` it reads commands from that file while the game runs (`dm/host/hle_hid.c` lists them). The same command without `--debug` brings the release host back.
+
 It refuses when the game's code on the device was rewritten with other rewriter sources than this checkout's; then port the game again from its files. It also refuses a host built from another profile header than this checkout's (another layout, `--alias-headroom` or a derived profile); a header that differs only by defines added later that are off (`ADDED_DEFINES` in `porter/host.py`) is accepted. The data pack is not changed. How it works: [ARCHITECTURE.md](ARCHITECTURE.md#the-port).
 
 ## Layout
